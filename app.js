@@ -3,26 +3,28 @@ const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&g
 const num=v=>parseFloat(String(v).replace(',','.'))||0;
 const START=['Grundstellung','Grundstellung verdeckt','Bereitschaftsstellung','Einsatzstellung','Kontaktstellung','Schiessstellung'];
 const MORE=['Barrikade','rechts','links','kniend','liegend','Supporthand','Einhändig'];
-const stageNew=()=>({d:'',n:'',t:'',noTime:false,max:'',noPts:false,start:[],info:'',more:[],moreOwn:''});
+const ZONE=['A4','20x20','A6','X-Zone','Präz-Kreis'],COL=['Grün','Orange','Blau','Gelb'];
+const stageNew=()=>({zone:[],zoneOwn:'',tcol:[],tcolOwn:'',d:'',n:'',t:'',noTime:false,max:'',noPts:false,start:[],info:'',more:[],moreOwn:''});
 let db={tests:[{id:1,name:'Standard Test 1',fav:false,stages:[{...stageNew(),d:7,n:2,t:3,max:20}]}],log:[]};
 try{db=JSON.parse(localStorage.tt)||db}catch(e){}
 function upgrade(){db.menu??=[['Alle Schiesstests','#2a3c35'],['Meine Schiesstests','#2a3c35'],['SE Basilisk','#7a1f1f'],['Drills','#2a3c35'],['Verlauf','#2a3c35'],['Timer','#2a3c35']].map(([name,color])=>({name,color}));db.seBg??='#1d2b26'}
 upgrade();
-const save=()=>{try{localStorage.tt=JSON.stringify(db)}catch(e){alert('Speichern fehlgeschlagen')}};
+const save=()=>{db.run=run;try{localStorage.tt=JSON.stringify(db)}catch(e){alert('Speichern fehlgeschlagen')}};
 const find=id=>db.tests.find(t=>t.id==id);
-let run=null,from='test';
+let run=db.run||null;
+document.addEventListener?.('visibilitychange',()=>run&&save());
 const ink=c=>{const n=parseInt(c.slice(1),16);return (n>>16)*.3+(n>>8&255)*.59+(n&255)*.11>140?'#111':'#fff'};
 const paint=c=>`style="background:${c};color:${ink(c)}"`;
 
 function show(title,html){stop();document.body.style.background='';app.innerHTML=(title?`<button onclick="home()">‹ Start</button><h2>${title}</h2>`:'')+html;scrollTo(0,0)}
 const acts=['list()','list(1)',"list(0,'se')","list(0,'drill')",'history_()','timer()'];
-function home(){show('',`<h1><img src="icon-192.png" alt="">TrefferTakt</h1>`+db.menu.map((m,i)=>`<button class="big" ${paint(m.color)} onclick="${acts[i]}">${esc(m.name)}</button>`).join('')+'<button onclick="editHome()">Startseite bearbeiten</button>')}
+function home(){show('',`<h1><img src="icon-192.png" alt="">TrefferTakt</h1>`+db.menu.map((m,i)=>i===2?'':`<button class="big" ${paint(m.color)} onclick="${acts[i]}">${esc(m.name)}</button>`).join('')+'<button onclick="editHome()">Startseite bearbeiten</button>')}
 function editHome(){show('Startseite bearbeiten',db.menu.map((m,i)=>`<div class="row"><input value="${esc(m.name)}" oninput="db.menu[${i}].name=this.value;save()"><input type="color" value="${m.color}" oninput="db.menu[${i}].color=this.value;save()"></div>`).join('')+'<button class="p" onclick="home()">Fertig</button>')}
 
 const back=c=>c==='se'?"list(0,'se')":c==='drill'?"list(0,'drill')":'list()';
-function list(fav,cat='test'){from=cat;const l=db.tests.filter(t=>fav?t.fav:(t.cat||'test')===cat);
+function list(fav,cat='test'){const l=db.tests.filter(t=>fav?t.fav:(t.cat||'test')===cat);
 const title=esc(db.menu[fav?1:cat==='se'?2:cat==='drill'?3:0].name);
-show(title,l.map(t=>`<button class="big" ${t.color?paint(t.color):''} onclick="detail(${t.id})">${t.fav?'★ ':''}${esc(t.name)}</button>`).join('')
+show(title,(cat==='se'?'<button onclick="list()">‹ '+esc(db.menu[0].name)+'</button>':'')+'<div class="grid">'+(!fav&&cat==='test'?`<button class="big" ${paint(db.menu[2].color)} onclick="list(0,'se')">${esc(db.menu[2].name)}</button>`:'')+l.map(t=>`<button class="big" ${t.color?paint(t.color):''} onclick="detail(${t.id})">${t.fav?'★ ':''}${esc(t.name)}</button>`).join('')+'</div>'
 +(l.length?'':'<p>Noch leer.</p>')+(fav?'':`<button class="p" onclick="edit(0,'${cat}')">Neuen ${cat==='drill'?'Drill':cat==='se'?'Button':'Schiesstest'} erstellen</button>`)
 +(cat==='se'?`<label>Hintergrundfarbe<input type="color" value="${db.seBg}" oninput="db.seBg=this.value;save();document.body.style.background=this.value"></label>`:''));
 if(cat==='se')document.body.style.background=db.seBg}
@@ -30,7 +32,8 @@ if(cat==='se')document.body.style.background=db.seBg}
 const facts=s=>`${s.d} m, ${s.n} Schuss, ${s.noTime||!num(s.t)?'ohne Zeitlimite':s.t+' s'}, ${s.noPts||!num(s.max)?'ohne Punkte':'max. '+s.max+' Punkte'}`;
 const pos=s=>[...(s.start||[]),s.info].filter(Boolean).join(', ');
 const extra=s=>[...(s.more||[]),s.moreOwn].filter(Boolean).join(', ');
-const desc=s=>(pos(s)?`<br>Startposition: ${esc(pos(s))}`:'')+(extra(s)?`<br>Details: ${esc(extra(s))}`:'');
+const join=(a,o)=>[...(a||[]),o].filter(Boolean).join(', ');
+const desc=s=>(join(s.zone,s.zoneOwn)?`<br>Zielzone: ${esc(join(s.zone,s.zoneOwn))}`:'')+(join(s.tcol,s.tcolOwn)?`<br>Zielfarbe: ${esc(join(s.tcol,s.tcolOwn))}`:'')+(pos(s)?`<br>Startposition: ${esc(pos(s))}`:'')+(extra(s)?`<br>Details: ${esc(extra(s))}`:'');
 
 function detail(id){const t=find(id),c=t.cat||'test';show(esc(t.name),`<button onclick="${back(c)}">‹ Zur Liste</button>`+t.stages.map((s,i)=>`<div class="box"><b>Durchgang ${i+1}</b><br>${facts(s)}${desc(s)}</div>`).join('')+
 `<button class="p" onclick="start(${id})">Schiessen</button>
@@ -42,25 +45,49 @@ function del(id){if(confirm('Wirklich löschen?')){const c=find(id).cat||'test';
 let draft;
 function edit(id,cat){draft=id?structuredClone(find(id)):{id:Date.now(),name:'',cat,fav:false,color:'#2a3c35',stages:[stageNew()]};form()}
 const boxes=(i,key,all)=>all.map(o=>`<label class="chk"><input type="checkbox" ${(draft.stages[i][key]||[]).includes(o)?'checked':''} onchange="tick(${i},'${key}','${o}',this.checked)">${o}</label>`).join('');
-function tick(i,k,o,on){const s=draft.stages[i];s[k]=(s[k]||[]).filter(x=>x!==o);if(on)s[k].push(o)}
+function tick(i,k,o,on){const s=draft.stages[i];s[k]=(s[k]||[]).filter(x=>x!==o);if(on)s[k].push(o);mark(i,k)}
+const OWN={zone:'zoneOwn',tcol:'tcolOwn',start:'info',more:'moreOwn'};
+const chosen=(i,k)=>join(draft.stages[i][k],draft.stages[i][OWN[k]]);
+function mark(i,k){const e=$('#m'+k+i);if(e)e.textContent=chosen(i,k)?': '+chosen(i,k):''}
+const fold=(i,k,title,all)=>`<details><summary>${title}<small id="m${k}${i}">${chosen(i,k)?': '+esc(chosen(i,k)):''}</small></summary>${boxes(i,k,all)}<label>Eigene Angabe<input value="${esc(draft.stages[i][OWN[k]])}" oninput="draft.stages[${i}].${OWN[k]}=this.value;mark(${i},'${k}')"></label></details>`;
 const field=(i,k,label,mode='')=>`<label>${label}<input id="${k}${i}" ${mode} value="${esc(draft.stages[i][k])}" oninput="draft.stages[${i}].${k}=this.value"></label>`;
 const off=(i,flag,k,label)=>`<label class="chk"><input type="checkbox" ${draft.stages[i][flag]?'checked':''} onchange="draft.stages[${i}].${flag}=this.checked;$('#${k}${i}').disabled=this.checked">${label}</label>`;
 function form(){const dec='inputmode="decimal"';show('Bearbeiten',`<label>Name<input value="${esc(draft.name)}" oninput="draft.name=this.value"></label><label>Farbe des Buttons<input type="color" value="${draft.color||'#2a3c35'}" oninput="draft.color=this.value"></label>`+
-draft.stages.map((s,i)=>`<div class="box"><b>Durchgang ${i+1}</b>`+field(i,'d','Distanz (m)',dec)+field(i,'n','Anzahl Schuss',dec)+field(i,'t','Zeit (s)',dec+(s.noTime?' disabled':''))+off(i,'noTime','t','ohne Zeitlimite')+field(i,'max','Maximale Punkte (optional)',dec+(s.noPts?' disabled':''))+off(i,'noPts','max','ohne Punkte')
-+'<p><b>Startposition</b></p>'+boxes(i,'start',START)+field(i,'info','Eigene Angabe')+'<p><b>Weitere Details</b></p>'+boxes(i,'more',MORE)+field(i,'moreOwn','Eigene Angabe')
+draft.stages.map((s,i)=>`<div class="box"><b>Durchgang ${i+1}</b>`+field(i,'d','Distanz (m)',dec)+field(i,'n','Anzahl Schuss',dec)+field(i,'t','Zeit (s)',dec+(s.noTime?' disabled':''))+off(i,'noTime','t','ohne Zeitlimite')+fold(i,'zone','Zielzone',ZONE)+fold(i,'tcol','Zielfarbe',COL)+field(i,'max','Maximale Punkte (optional)',dec+(s.noPts?' disabled':''))+off(i,'noPts','max','ohne Punkte')
++fold(i,'start','Startposition',START)+fold(i,'more','Weitere Details',MORE)
 +`<button onclick="draft.stages.splice(${i},1);form()">Durchgang entfernen</button></div>`).join('')+
 '<button onclick="draft.stages.push(stageNew());form()">Durchgang hinzufügen</button><button class="p" onclick="keep()">Speichern</button><button onclick="list(0,draft.cat||\'test\')">Abbrechen</button>')}
 function keep(){if(!draft.name.trim())return alert('Bitte einen Namen eingeben');
 draft.stages.forEach(s=>['d','n','t','max'].forEach(k=>s[k]=num(s[k])));
 const i=db.tests.findIndex(t=>t.id==draft.id);i<0?db.tests.push(draft):db.tests[i]=draft;save();detail(draft.id)}
 
-function start(id){const t=find(id);run={name:t.name,res:t.stages.map(s=>({...s,p:'',zeit:'',shots:[]}))};sheet()}
-function sheet(){show(esc(run.name),run.res.map((r,i)=>`<div class="box"><b>${facts(r)}</b>${desc(r)}<div class="row">${r.noPts?'':`<label>Punkte<input inputmode="decimal" value="${esc(r.p)}" oninput="run.res[${i}].p=this.value"></label>`}
-<label>Zeit (s)<input inputmode="decimal" value="${esc(r.zeit)}" oninput="run.res[${i}].zeit=this.value"></label></div>
-<button onclick="timer(${i})">Mit Timer schiessen</button></div>`).join('')+'<button class="p" onclick="finish()">Ergebnis speichern</button>')}
-function finish(){db.log.unshift({date:Date.now(),name:run.name,res:run.res});save();run=null;history_()}
+const isSE=t=>t.cat==='se'||/basilisk/i.test(t.name);
+const fresh=t=>t.stages.map(s=>({...s,p:'',zeit:'',shots:[]}));
+function start(id){const t=find(id);
+if(run&&run.id===id&&confirm('Angefangenen Durchlauf fortsetzen?'))return sheet();
+if(isSE(t))return show(esc(t.name),'<p>Wie viele Personen schiessen?</p><div class="grid">'+[1,2,3,4].map(n=>`<button class="big" onclick="team(${id},${n})">${n}</button>`).join('')+'</div>');
+run={id,name:t.name,res:fresh(t)};sheet()}
+function team(id,n){const t=find(id);run={id,name:t.name,ppt:5,cur:0,people:Array.from({length:n},(_,i)=>({name:'Person '+(i+1),res:fresh(t),note:'',hits:''}))};run.res=run.people[0].res;save();sheet()}
+function pick(i){run.cur=i;run.res=run.people[i].res;save();sheet()}
+const stats=(p,ppt)=>{const time=p.res.reduce((a,r)=>a+num(r.zeit),0),hits=num(p.hits);return{time,hits,pts:hits*ppt}};
+const hf=x=>x.time>0?(x.pts/x.time).toFixed(2):'–';
+function table(people,ppt){const rows=people.map(p=>({name:p.name,...stats(p,ppt)}));
+if(rows.length>1)rows.push(rows.reduce((a,x)=>({name:'Total',time:a.time+x.time,hits:a.hits+x.hits,pts:a.pts+x.pts}),{time:0,hits:0,pts:0}));
+return '<table><tr><th>Name</th><th>Zeit s</th><th>Treffer</th><th>Punkte</th><th>Hitfaktor</th></tr>'+rows.map(x=>`<tr><td>${esc(x.name)}</td><td>${x.time.toFixed(2)}</td><td>${x.hits}</td><td>${x.pts}</td><td>${hf(x)}</td></tr>`).join('')+'</table>'}
+function sum(){const e=$('#sum');if(e)e.innerHTML=table(run.people,run.ppt);save()}
+function sheet(){const P=run.people,p=P&&P[run.cur];if(P)run.res=p.res;
+show(esc(run.name),(P?'<div class="grid">'+P.map((x,i)=>`<button class="${i===run.cur?'p':''}" onclick="pick(${i})">${esc(x.name)}</button>`).join('')+`</div><label>Name<input value="${esc(p.name)}" oninput="run.people[run.cur].name=this.value;sum()"></label>`:'')
++run.res.map((r,i)=>`<div class="box"><b>${facts(r)}</b>${desc(r)}<div class="row">${P||r.noPts?'':`<label>Punkte<input inputmode="decimal" value="${esc(r.p)}" oninput="run.res[${i}].p=this.value"></label>`}
+<label>Zeit (s)<input inputmode="decimal" value="${esc(r.zeit)}" oninput="run.res[${i}].zeit=this.value;${P?'sum()':''}"></label></div>
+${r.shots.length?'<small>Schüsse: '+r.shots.map(x=>x.toFixed(2)).join(', ')+'</small>':''}<button onclick="timer(${i})">Mit Timer schiessen</button></div>`).join('')
++(P?`<label>Notizen zu dieser Person<textarea rows="3" oninput="run.people[run.cur].note=this.value;save()">${esc(p.note)}</textarea></label>
+<label>Anzahl Treffer<input inputmode="numeric" value="${esc(p.hits)}" oninput="run.people[run.cur].hits=this.value;sum()"></label>
+<label>Punkte pro Treffer<input inputmode="decimal" value="${run.ppt}" oninput="run.ppt=num(this.value);sum()"></label><div id="sum">${table(P,run.ppt)}</div>`:'')
++'<button class="p" onclick="finish()">Ergebnis speichern</button>')}
+function finish(){db.log.unshift({date:Date.now(),name:run.name,res:run.people?[]:run.res,people:run.people,ppt:run.ppt});run=null;save();history_()}
 
 function history_(){show(esc(db.menu[4].name),db.log.map((e,i)=>{const r2=e.res.filter(r=>!r.noPts),sum=k=>r2.reduce((a,r)=>a+num(r[k]),0);
+if(e.people)return `<div class="box"><b>${esc(e.name)}</b><br><small>${new Date(e.date).toLocaleString('de-CH')}</small>${table(e.people,e.ppt)}<details><summary>Details</summary>${e.people.map(p=>`<p><b>${esc(p.name)}</b><br>${p.res.map((r,j)=>`Durchgang ${j+1}: ${esc(r.zeit)||'–'} s${r.shots.length?' (Schüsse: '+r.shots.map(x=>x.toFixed(2)).join(', ')+')':''}`).join('<br>')}<br>${esc(p.note)}</p>`).join('')}<button onclick="if(confirm('Eintrag löschen?')){db.log.splice(${i},1);save();history_()}">Eintrag löschen</button></details></div>`;
 return `<div class="box"><b>${esc(e.name)}</b><br><small>${new Date(e.date).toLocaleString('de-CH')}</small>${r2.length?`<br>${sum('p')} Punkte${sum('max')?' von '+sum('max'):''}`:''}
 <details><summary>Details</summary>${e.res.map(r=>`<p>${facts(r)}${desc(r)}<br>Erzielt: ${r.noPts?'':(esc(r.p)||'–')+' P, '}${esc(r.zeit)||'–'} s${r.shots.length?'<br><small>Schüsse: '+r.shots.map(x=>x.toFixed(2)).join(', ')+'</small>':''}</p>`).join('')}
 <button onclick="if(confirm('Eintrag löschen?')){db.log.splice(${i},1);save();history_()}">Eintrag löschen</button></details></div>`}).join('')||'<p>Noch keine Ergebnisse.</p>')
@@ -72,7 +99,7 @@ async function restore(el){try{const d=JSON.parse(await el.files[0].text());if(!
 let ac,stream,nodes=[],ticks=[],shots=[],stage=null,set={mode:'3',thr:0.5,lock:120,n:0,par:0};
 function timer(i){show('Timer','');stage=i??null;shots=[];
 if(stage!==null){const r=run.res[stage];set.n=r.n;set.par=r.noTime?0:r.t}
-app.innerHTML=`<button onclick="${stage===null?'home()':'sheet()'}">‹ Zurück</button><div id="clock">0.00</div><div id="msg" style="text-align:center">Bereit</div>
+app.innerHTML=`<button onclick="${stage===null?'home()':'sheet()'}">‹ Zurück</button><div id="clock">0.00</div><div id="msg" style="text-align:center">Bereit${stage!==null&&run.people?': '+esc(run.people[run.cur].name):''}</div>
 <button class="p big" onclick="go()">Start</button><button onclick="stop();$('#msg').textContent='Gestoppt'">Stopp</button>
 <label>Startsignal<select onchange="set.mode=this.value">${[['0','Sofort'],['3','Nach 3 Sekunden'],['r','Zufällig nach 2 bis 4 Sekunden']].map(([v,l])=>`<option value="${v}" ${set.mode==v?'selected':''}>${l}</option>`).join('')}</select></label>
 <div class="row"><label>Schusszahl (0 = offen)<input inputmode="numeric" value="${set.n}" oninput="set.n=num(this.value)"></label><label>Zeitlimit s (0 = ohne)<input inputmode="decimal" value="${set.par}" oninput="set.par=num(this.value)"></label></div>
@@ -106,7 +133,7 @@ ticks.push(setTimeout(()=>$('#msg').textContent='Los!',delay*1000+100))}
 function hit(z){if(set.n&&shots.length>=set.n)return;shots.push(z);$('#clock').textContent=z.toFixed(2);
 $('#out').innerHTML='<table><tr><th>Schuss</th><th>Zeit</th><th>Split</th></tr>'+shots.map((s,i)=>`<tr><td>${i+1}</td><td>${s.toFixed(2)}</td><td>${i?(s-shots[i-1]).toFixed(2):'–'}</td></tr>`).join('')+
 `</table><p><b>Gesamtzeit: ${z.toFixed(2)} s</b>${set.par?(z<=set.par?' (im Zeitlimit)':' (über dem Zeitlimit)'):''}</p>`+(stage!==null?'<button class="p" onclick="take()">Zeit in den Test übernehmen</button>':'')}
-function take(){const r=run.res[stage];r.shots=shots.slice();r.zeit=shots.at(-1).toFixed(2);sheet()}
+function take(){const r=run.res[stage];r.shots=shots.slice();r.zeit=shots.at(-1).toFixed(2);save();sheet()}
 
 if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js');
 home();
