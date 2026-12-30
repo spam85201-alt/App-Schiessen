@@ -7,7 +7,7 @@ const ZONE=['A4','20x20','A6','X-Zone','Präz-Kreis'],COL=['Grün','Orange','Bla
 const stageNew=()=>({zone:[],zoneOwn:'',tcol:[],tcolOwn:'',d:'',n:'',t:'',noTime:false,max:'',noPts:false,start:[],info:'',more:[],moreOwn:''});
 let db={tests:[{id:1,name:'Standard Test 1',fav:false,stages:[{...stageNew(),d:7,n:2,t:3,max:20}]}],log:[]};
 try{db=JSON.parse(localStorage.tt)||db}catch(e){}
-function upgrade(){db.menu??=[['Alle Schiesstests','#2a3c35'],['Meine Schiesstests','#2a3c35'],['SE Basilisk','#7a1f1f'],['Drills','#2a3c35'],['Verlauf','#2a3c35'],['Timer','#2a3c35']].map(([name,color])=>({name,color}));db.seBg??='#1d2b26'}
+function upgrade(){db.menu??=[['Alle Schiesstests','#2a3c35'],['Meine Schiesstests','#2a3c35'],['SE Basilisk','#7a1f1f'],['Drills','#2a3c35'],['Verlauf','#2a3c35'],['Timer','#2a3c35']].map(([name,color])=>({name,color}));db.seBg??='#22303a'}
 upgrade();
 const save=()=>{db.run=run;try{localStorage.tt=JSON.stringify(db)}catch(e){alert('Speichern fehlgeschlagen')}};
 const find=id=>db.tests.find(t=>t.id==id);
@@ -18,7 +18,7 @@ const paint=c=>`style="background:${c};color:${ink(c)}"`;
 
 function show(title,html){stop();document.body.style.background='';app.innerHTML=(title?`<button onclick="home()">‹ Start</button><h2>${title}</h2>`:'')+html;scrollTo(0,0)}
 const acts=['list()','list(1)',"list(0,'se')","list(0,'drill')",'history_()','timer()'];
-function home(){show('',`<h1><img src="icon-192.png" alt="">TrefferTakt</h1>`+db.menu.map((m,i)=>i===2?'':`<button class="big" ${paint(m.color)} onclick="${acts[i]}">${esc(m.name)}</button>`).join('')+'<button onclick="editHome()">Startseite bearbeiten</button>')}
+function home(){show('',`<h1><img src="icon-192.png" alt="">HitTrack</h1>`+db.menu.map((m,i)=>i===2?'':`<button class="big" ${paint(m.color)} onclick="${acts[i]}">${esc(m.name)}</button>`).join('')+'<button onclick="editHome()">Startseite bearbeiten</button>')}
 function editHome(){show('Startseite bearbeiten',db.menu.map((m,i)=>`<div class="row"><input value="${esc(m.name)}" oninput="db.menu[${i}].name=this.value;save()"><input type="color" value="${m.color}" oninput="db.menu[${i}].color=this.value;save()"></div>`).join('')+'<button class="p" onclick="home()">Fertig</button>')}
 
 const back=c=>c==='se'?"list(0,'se')":c==='drill'?"list(0,'drill')":'list()';
@@ -95,7 +95,7 @@ return `<div class="box"><b>${esc(e.name)}</b><br><small>${new Date(e.date).toLo
 <details><summary>Details</summary>${e.res.map(r=>`<p>${facts(r)}${desc(r)}<br>Erzielt: ${r.noPts?'':(esc(r.p)||'–')+' P, '}${esc(r.zeit)||'–'} s${r.shots.length?'<br><small>Schüsse: '+r.shots.map(x=>x.toFixed(2)).join(', ')+'</small>':''}</p>`).join('')}
 <button onclick="if(confirm('Eintrag löschen?')){db.log.splice(${i},1);save();history_()}">Eintrag löschen</button></details></div>`}).join('')||'<p>Noch keine Ergebnisse.</p>')
 app.insertAdjacentHTML('beforeend','<button onclick="backup()">Datensicherung herunterladen</button><label>Sicherung einlesen<input type="file" accept=".json" onchange="restore(this)"></label>')}
-function backup(){const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(db)],{type:'application/json'}));a.download='treffertakt-sicherung.json';a.click()}
+function backup(){const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(db)],{type:'application/json'}));a.download='hittrack-sicherung.json';a.click()}
 async function restore(el){try{const d=JSON.parse(await el.files[0].text());if(!d.tests||!d.log)throw 0;if(confirm('Aktuelle Daten ersetzen?')){db=d;upgrade();save();history_()}}catch(e){alert('Keine gültige Sicherungsdatei')}}
 
 // ---------- Timer ----------
