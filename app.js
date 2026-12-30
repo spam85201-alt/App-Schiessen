@@ -102,15 +102,22 @@ function backup(){const a=document.createElement('a');a.href=URL.createObjectURL
 async function restore(el){try{const d=JSON.parse(await el.files[0].text());if(!d.tests||!d.log)throw 0;if(confirm('Aktuelle Daten ersetzen?')){db=d;upgrade();save();history_()}}catch(e){alert('Keine gültige Sicherungsdatei')}}
 
 // ---------- Timer ----------
-let ac,stream,nodes=[],ticks=[],shots=[],stage=null,set={mode:'3',thr:0.5,lock:120,n:0,par:0};
+let ac,stream,nodes=[],ticks=[],shots=[],stage=null,set={mode:'fixed',delay:3,min:2,max:4,thr:0.5,lock:120,n:0,par:0};
 function timer(i){show('Timer','');stage=i??null;shots=[];
 if(stage!==null){const r=run.res[stage];set.n=r.n;set.par=r.noTime?0:r.t}
+// Alte gespeicherte Timer-Einstellungen auf das neue Format abbilden.
+if(set.mode==='r'){set.mode='random';set.min??=2;set.max??=4}
+else if(set.mode!=='fixed'&&set.mode!=='random'){set.delay=Number(set.mode)||0;set.mode='fixed'}
 app.innerHTML=`<button onclick="${stage===null?'home()':'sheet()'}">‹ Zurück</button><div id="clock">0.00</div><div id="msg" style="text-align:center">Bereit${stage!==null&&run.people?': '+esc(run.people[run.cur].name):''}</div>
-<button class="p big" onclick="go()">Start</button><button onclick="stop();$('#msg').textContent='Gestoppt'">Stopp</button>
-<label>Startsignal<select onchange="set.mode=this.value">${[['0','Sofort'],['3','Nach 3 Sekunden'],['r','Zufällig nach 2 bis 4 Sekunden']].map(([v,l])=>`<option value="${v}" ${set.mode==v?'selected':''}>${l}</option>`).join('')}</select></label>
+<button class="p big" onclick="go()">Start</button><button onclick="stop();$('#msg').textContent='Gestoppt';$('#clock').textContent='0.00'">Stopp</button>
+<label>Startverzug<select id="delayMode" onchange="set.mode=this.value;timerSettings()"><option value="fixed" ${set.mode==='fixed'?'selected':''}>Fixe Zeit</option><option value="random" ${set.mode==='random'?'selected':''}>Zufallszeit</option></select></label>
+<div id="delaySettings"></div>
 <div class="row"><label>Schusszahl (0 = offen)<input inputmode="numeric" value="${set.n}" oninput="set.n=num(this.value)"></label><label>Zeitlimit s (0 = ohne)<input inputmode="decimal" value="${set.par}" oninput="set.par=num(this.value)"></label></div>
 <label>Auslöseschwelle (höher = unempfindlicher)<input type="range" min="0.05" max="0.95" step="0.05" value="${set.thr}" oninput="set.thr=+this.value"></label><meter id="lvl" max="1" value="0"></meter>
-<label>Echosperre in Millisekunden<input inputmode="numeric" value="${set.lock}" oninput="set.lock=num(this.value)"></label><div id="out"></div>`}
+<label>Echosperre in Millisekunden<input inputmode="numeric" value="${set.lock}" oninput="set.lock=num(this.value)"></label><div id="out"></div>`;
+timerSettings()}
+function timerSettings(){const el=$('#delaySettings');if(!el)return;
+el.innerHTML=set.mode==='fixed'?`<label>Startverzug in Sekunden<input type="number" min="0" max="60" step="0.1" value="${set.delay}" oninput="set.delay=Math.max(0,Math.min(60,num(this.value)))"></label>`:`<div class="row"><label>Minimum (Sek.)<input type="number" min="0" max="60" step="0.1" value="${set.min}" oninput="set.min=Math.max(0,Math.min(60,num(this.value)))"></label><label>Maximum (Sek.)<input type="number" min="0" max="60" step="0.1" value="${set.max}" oninput="set.max=Math.max(0,Math.min(60,num(this.value)))"></label></div>`}
 
 function stop(){ticks.forEach(clearTimeout);ticks=[];nodes.forEach(n=>{try{n.stop?.()}catch(e){}n.disconnect()});nodes=[];stream?.getTracks().forEach(t=>t.stop());stream=null;ac?.close();ac=null}
 function beep(at,f){const o=ac.createOscillator();o.type='square';o.frequency.value=f;o.connect(ac.destination);o.start(at);o.stop(at+.3);nodes.push(o)}
@@ -120,7 +127,8 @@ try{ac=new (window.AudioContext||window.webkitAudioContext)();await ac.resume();
 stream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:false,noiseSuppression:false,autoGainControl:false}})}
 catch(e){stop();$('#msg').textContent='Kein Mikrofonzugriff. Bitte in den Browser-Einstellungen erlauben.';return}
 navigator.wakeLock?.request('screen').catch(()=>{});
-const delay=set.mode=='r'?2+Math.random()*2:+set.mode;
+let delay=set.mode==='random'?Math.min(set.min,set.max)+Math.random()*Math.abs(set.max-set.min):Math.max(0,set.delay);
+if(!Number.isFinite(delay))delay=0;
 const t0=ac.currentTime+delay+0.1;let ref=null,last=-9;
 const src=ac.createMediaStreamSource(stream),p=ac.createScriptProcessor(1024,1,1);
 p.onaudioprocess=e=>{const d=e.inputBuffer.getChannelData(0),sr=ac.sampleRate,begin=e.playbackTime-d.length/sr;let peak=0;
@@ -133,8 +141,9 @@ if(z>.32&&a>=set.thr&&t-last>set.lock/1000){last=t;hit(z)}}
 const m=$('#lvl');if(m)m.value=peak};
 src.connect(p);p.connect(ac.destination);nodes.push(src,p);
 beep(t0,1800);if(set.par)beep(t0+set.par,900);
-$('#msg').textContent=delay?'Achtung ...':'Los!';
-ticks.push(setTimeout(()=>$('#msg').textContent='Los!',delay*1000+100))}
+$('#msg').textContent=delay>0?'Start in ...':'Los!';
+const countdown=()=>{const left=t0-ac.currentTime; if(left>0){$('#clock').textContent=Math.max(0,left-0.1).toFixed(1);$('#msg').textContent='Start in ...'}else{$('#clock').textContent='0.0';$('#msg').textContent='Los!';clearInterval(countId)}};
+const countId=setInterval(countdown,30);ticks.push(countId);countdown()}
 
 function hit(z){if(set.n&&shots.length>=set.n)return;shots.push(z);$('#clock').textContent=z.toFixed(2);
 $('#out').innerHTML='<table><tr><th>Schuss</th><th>Zeit</th><th>Split</th></tr>'+shots.map((s,i)=>`<tr><td>${i+1}</td><td>${s.toFixed(2)}</td><td>${i?(s-shots[i-1]).toFixed(2):'–'}</td></tr>`).join('')+
