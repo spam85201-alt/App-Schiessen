@@ -56,11 +56,12 @@ function showForm(to){const y=scrollY,again=!!$('#editing'),dec='inputmode="deci
 draft.stages.map((s,i)=>`<div class="box" id="s${i}"><b>Durchgang ${i+1}</b>`+'<div class="row top"><div>'+field(i,'d','Distanz (m)',dec)+field(i,'n','Anzahl Schuss',dec).replace('<label>','</div><div><label>')+'</div></div><div class="row top"><div>'+field(i,'t','Zeit (s)',dec+(s.noTime?' disabled':''))+off(i,'noTime','t','ohne Zeitlimite')+'</div><div>'+field(i,'max','Max. Punkte',dec+(s.noPts?' disabled':''))+off(i,'noPts','max','ohne Punkte')+'</div></div>'+fold(i,'zone','Zielzone',ZONE)+fold(i,'tcol','Zielfarbe',COL)
 +fold(i,'start','Startposition',START)+fold(i,'more','Weitere Details',MORE)
 +`<button onclick="copyStage(${i})">Durchgang duplizieren</button><button onclick="draft.stages.splice(${i},1);showForm()">Durchgang entfernen</button></div>`).join('')+
-'<button onclick="draft.stages.push(stageNew());showForm(draft.stages.length-1)">Durchgang hinzufügen</button><button class="p" onclick="keep()">Speichern</button><button onclick="list(0,draft.cat||\'test\')">Abbrechen</button>');
+'<button onclick="draft.stages.push(stageNew());showForm(draft.stages.length-1)">Durchgang hinzufügen</button><button class="p" onclick="keep()">Speichern</button><button onclick="draft.person?sheet():list(0,draft.cat||\'test\')">Abbrechen</button>');
 if(to!=null)$('#s'+to)?.scrollIntoView();else if(again)scrollTo(0,y)}
-function copyStage(i){draft.stages.splice(i+1,0,structuredClone(draft.stages[i]));showForm(i+1)}
+function copyStage(i){const c=structuredClone(draft.stages[i]);if(c.shots)Object.assign(c,{p:'',zeit:'',shots:[]});draft.stages.splice(i+1,0,c);showForm(i+1)}
 function keep(){if(!draft.name.trim())return alert('Bitte einen Namen eingeben');
 draft.stages.forEach(s=>['d','n','t','max'].forEach(k=>s[k]=num(s[k])));
+if(draft.person){const p=run.people[run.cur];p.name=draft.name;p.res=draft.stages.map(x=>({p:'',zeit:'',shots:[],...x}));save();return sheet()}
 const i=db.tests.findIndex(t=>t.id==draft.id);i<0?db.tests.push(draft):db.tests[i]=draft;save();detail(draft.id)}
 
 const isSE=t=>t.cat==='se'||/basilisk/i.test(t.name);
@@ -75,11 +76,13 @@ const stats=(p,ppt)=>{const time=p.res.reduce((a,r)=>a+num(r.zeit),0),hits=num(p
 const hf=x=>x.time>0?(x.pts/x.time).toFixed(2):'–';
 function table(people,ppt){const rows=people.map(p=>({name:p.name,...stats(p,ppt)}));
 return '<table><tr><th>Name</th><th>Zeit s</th><th>Treffer</th><th>Punkte</th><th>Hitfaktor</th></tr>'+rows.map(x=>`<tr><td>${esc(x.name)}</td><td>${x.time.toFixed(2)}</td><td>${x.hits}</td><td>${x.pts}</td><td>${hf(x)}</td></tr>`).join('')+'</table>'}
-function copyPerson(){if(run.people.length>=4)return alert('Maximal 4 Personen');const c=structuredClone(run.people[run.cur]);c.name='Person '+(run.people.length+1);run.people.push(c);pick(run.people.length-1)}
+const blank=r=>({...r,p:'',zeit:'',shots:[]});
+function copyPerson(){if(run.people.length>=4)return alert('Maximal 4 Personen');const res=structuredClone(run.people[run.cur].res).map(blank);run.people.push({name:'Person '+(run.people.length+1),res,note:'',hits:''});pick(run.people.length-1);$('#pname').select()}
+function editPerson(){const p=run.people[run.cur];draft={person:true,name:p.name,stages:structuredClone(p.res)};showForm()}
 function dropPerson(){if(run.people.length>1&&confirm('Diese Person entfernen?')){run.people.splice(run.cur,1);pick(0)}}
 function sum(){const e=$('#sum');if(e)e.innerHTML=table(run.people,run.ppt);save()}
 function sheet(){const P=run.people,p=P&&P[run.cur];if(P)run.res=p.res;
-show(esc(run.name),(P?'<div class="grid">'+P.map((x,i)=>`<button class="${i===run.cur?'p':''}" onclick="pick(${i})">${esc(x.name)}</button>`).join('')+`</div><label>Name<input value="${esc(p.name)}" oninput="run.people[run.cur].name=this.value;sum()"></label><button onclick="copyPerson()">Diese Person kopieren</button>${P.length>1?'<button onclick="dropPerson()">Diese Person entfernen</button>':''}`:'')
+show(esc(run.name),(P?'<div class="grid">'+P.map((x,i)=>`<button class="${i===run.cur?'p':''}" onclick="pick(${i})">${esc(x.name)}</button>`).join('')+`</div><label>Name<input id="pname" value="${esc(p.name)}" oninput="run.people[run.cur].name=this.value;sum()"></label><button onclick="editPerson()">Durchgänge dieser Person bearbeiten</button><button onclick="copyPerson()">Person duplizieren (mit allen Durchgängen)</button>${P.length>1?'<button onclick="dropPerson()">Diese Person entfernen</button>':''}`:'')
 +run.res.map((r,i)=>`<div class="box"><b>${facts(r)}</b>${desc(r)}<div class="row">${P||r.noPts?'':`<label>Punkte<input inputmode="decimal" value="${esc(r.p)}" oninput="run.res[${i}].p=this.value"></label>`}
 <label>Zeit (s)<input inputmode="decimal" value="${esc(r.zeit)}" oninput="run.res[${i}].zeit=this.value;${P?'sum()':''}"></label></div>
 ${r.shots.length?'<small>Schüsse: '+r.shots.map(x=>x.toFixed(2)).join(', ')+'</small>':''}<button onclick="timer(${i})">Mit Timer schiessen</button></div>`).join('')
