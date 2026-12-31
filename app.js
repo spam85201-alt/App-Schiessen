@@ -7,7 +7,11 @@ const ZONE=['A4','20x20','A6','X-Zone','Präz-Kreis'],COL=['Grün','Orange','Bla
 const stageNew=()=>({zone:[],zoneOwn:'',tcol:[],tcolOwn:'',d:'',n:'',t:'',noTime:false,max:'',noPts:false,start:[],info:'',more:[],moreOwn:''});
 let db={tests:[{id:1,name:'Standard Test 1',fav:false,stages:[{...stageNew(),d:7,n:2,t:3,max:20}]}],log:[]};
 try{db=JSON.parse(localStorage.tt)||db}catch(e){}
-function upgrade(){db.menu??=[['Alle Schiesstests','#2a3c35'],['Favoriten','#2a3c35'],['SE Basilisk','#7a1f1f'],['Drills','#2a3c35'],['Verlauf','#2a3c35'],['Timer','#2a3c35']].map(([name,color])=>({name,color}));db.menu[1].name='Favoriten';db.seBg??='#22303a'}
+function upgrade(){
+ db.menu??=[['Alle Schiesstests','#2a3c35'],['Favoriten','#2a3c35'],['SE Basilisk','#7a1f1f'],['Drills','#2a3c35'],['Verlauf','#2a3c35'],['Timer','#2a3c35']].map(([name,color])=>({name,color}));
+ db.menu[1].name='Favoriten';db.seBg??='#22303a';db.homeOrder??=[0,3,1,4,5];
+ db.tests.forEach(t=>{t.color??='#2a3c35'});
+}
 upgrade();
 const save=()=>{db.run=run;try{localStorage.tt=JSON.stringify(db)}catch(e){alert('Speichern fehlgeschlagen')}};
 const find=id=>db.tests.find(t=>t.id==id);
@@ -15,25 +19,36 @@ let run=db.run||null;
 document.addEventListener?.('visibilitychange',()=>run&&save());
 const ink=c=>{const n=parseInt(c.slice(1),16);return (n>>16)*.3+(n>>8&255)*.59+(n&255)*.11>140?'#111':'#fff'};
 const paint=c=>`style="background:${c};color:${ink(c)}"`;
-
 function show(title,html){stop();document.body.style.background='';app.innerHTML=(title?`<button onclick="home()">‹ Start</button><h2>${title}</h2>`:'')+html;scrollTo(0,0)}
 const acts=['list()','list(1)',"list(0,'se')","list(0,'drill')",'history_()','timer()'];
-function home(){const active=run?`<div class="resume"><div class="resume-head"><b>OFFENES TRAINING</b><span>● Aktiv</span></div><h2>${esc(run.name)}</h2><p>Ein angefangener Durchlauf ist gespeichert.</p><button class="p resume-btn" onclick="sheet()">Training fortsetzen →</button><button class="resume-discard" onclick="if(confirm('Offenes Training wirklich verwerfen? Alle noch nicht gespeicherten Ergebnisse gehen verloren.')){run=null;save();home()}">Training verwerfen</button></div>`:'';show('',`<h1><img src="icon-192.png" alt="">HitTrack</h1>`+active+[0,3,1,4,5].map(i=>`<button class="big" ${paint(db.menu[i].color)} onclick="${acts[i]}">${esc(i===1?'Favoriten':db.menu[i].name)}</button>`).join('')+'<button onclick="editHome()">Startseite bearbeiten</button>')}
-function editHome(){show('Startseite bearbeiten','<p>Die Reihenfolge der Hauptbereiche ist festgelegt: Alle Schiesstests, Drills, Favoriten, Verlauf und Timer.</p><button class="p" onclick="home()">Fertig</button>')}
-
+let pageEdit=false,dragData=null;
+function home(){
+ pageEdit=false;
+ const active=run?`<div class="resume"><div class="resume-head"><b>OFFENES TRAINING</b><span>● Aktiv</span></div><h2>${esc(run.name)}</h2><p>Ein angefangener Durchlauf ist gespeichert.</p><button class="p resume-btn" onclick="sheet()">Training fortsetzen →</button><button class="resume-discard" onclick="if(confirm('Offenes Training wirklich verwerfen? Alle noch nicht gespeicherten Ergebnisse gehen verloren.')){run=null;save();home()}">Training verwerfen</button></div>`:'';
+ const buttons=db.homeOrder.map(i=>`<button class="big" ${paint(db.menu[i].color)} onclick="${acts[i]}">${esc(db.menu[i].name)}</button>`).join('');
+ show('',`<h1><img src="icon-192.png" alt="">HitTrack</h1>${active}${buttons}<button onclick="editHome()">Startseite bearbeiten</button>`);
+}
+function editHome(){
+ const rows=db.homeOrder.map((idx,pos)=>`<div class="menu-edit-row"><div class="menu-edit-controls"><button onclick="moveHome(${pos},-1)" ${pos===0?'disabled':''}>↑</button><button onclick="moveHome(${pos},1)" ${pos===db.homeOrder.length-1?'disabled':''}>↓</button></div><div class="menu-edit-fields"><input aria-label="Buttonname" value="${esc(db.menu[idx].name)}" oninput="db.menu[${idx}].name=this.value;save()"><input aria-label="Buttonfarbe" type="color" value="${db.menu[idx].color}" oninput="db.menu[${idx}].color=this.value;save()"></div></div>`).join('');
+ show('Startseite bearbeiten',`<p>Reihenfolge, Namen und Farben der Hauptmenü-Buttons anpassen.</p>${rows}<button class="p" onclick="home()">Fertig</button>`);
+}
+function moveHome(pos,dir){const next=pos+dir;if(next<0||next>=db.homeOrder.length)return;[db.homeOrder[pos],db.homeOrder[next]]=[db.homeOrder[next],db.homeOrder[pos]];save();editHome()}
 const back=c=>c==='se'?"list(0,'se')":c==='drill'?"list(0,'drill')":'list()';
-function list(fav,cat='test'){const l=db.tests.filter(t=>fav?t.fav:(t.cat||'test')===cat);
-const title=fav?'Favoriten':esc(db.menu[cat==='se'?2:cat==='drill'?3:0].name);
-const items=l.map(t=>`<button class="big test-item" data-test-id="${t.id}" draggable="true" ${t.color?paint(t.color):''} onpointerdown="dragStart(event,${t.id},'${cat}')" onclick="detail(${t.id})">${t.fav?'★ ':''}${esc(t.name)} <small class="drag-hint">⠿</small></button>`).join('');
-show(title,(cat==='se'?'<button onclick="list()">‹ '+esc(db.menu[0].name)+'</button>':'')+'<div class="grid">'+(!fav&&cat==='test'?`<button class="big" ${paint(db.menu[2].color)} onclick="list(0,'se')">${esc(db.menu[2].name)}</button>`:'')+items+'</div>'
-+(l.length?'':'<p>Noch leer.</p>')+(fav?'':`<button class="p" onclick="edit(0,'${cat}')">Neuen ${cat==='drill'?'Drill':cat==='se'?'Button':'Schiesstest'} erstellen</button>`)
-+(cat==='se'?`<label>Hintergrundfarbe<input type="color" value="${db.seBg}" oninput="db.seBg=this.value;save();document.body.style.background=this.value"></label>`:''));
-if(cat==='se')document.body.style.background=db.seBg}
-let dragData=null;
-function dragStart(e,id,cat){dragData={id,cat};e.currentTarget.classList.add('dragging')}
-function reorderTo(id,cat){if(!dragData)return;if(dragData.cat!==cat||dragData.id===id){dragData=null;document.querySelectorAll('.dragging').forEach(x=>x.classList.remove('dragging'));return;}const from=db.tests.findIndex(t=>t.id===dragData.id),to=db.tests.findIndex(t=>t.id===id);if(from<0||to<0)return;const category=(t)=>((t.cat||'test')===cat),ordered=db.tests.filter(category),fromPos=ordered.findIndex(t=>t.id===dragData.id),toPos=ordered.findIndex(t=>t.id===id),item=db.tests.splice(from,1)[0],target=db.tests.findIndex(t=>t.id===id);db.tests.splice(target+(fromPos<toPos?1:0),0,item);dragData=null;save();list(0,cat)}
+function list(fav,cat='test',keepEdit=false){
+ if(!keepEdit)pageEdit=false;
+ const l=db.tests.filter(t=>fav?t.fav:(t.cat||'test')===cat),menuIndex=cat==='se'?2:cat==='drill'?3:0;
+ const title=fav?'Favoriten':esc(db.menu[menuIndex].name);
+ const items=l.map(t=>`<div class="test-edit-wrap"><button class="big test-item" data-test-id="${t.id}" data-cat="${cat}" draggable="true" ${t.color?paint(t.color):''} onpointerdown="dragStart(event,${t.id},'${cat}')" onclick="detail(${t.id})">${t.fav?'★ ':''}${esc(t.name)} <small class="drag-hint">⠿</small></button>${pageEdit?`<button class="edit-inline" onclick="edit(${t.id})">Name / Farbe bearbeiten</button>`:''}</div>`).join('');
+ const seButton=!fav&&cat==='test'?`<div class="test-edit-wrap"><button class="big" ${paint(db.menu[2].color)} onclick="list(0,'se')">${esc(db.menu[2].name)}</button>${pageEdit?`<button class="edit-inline" onclick="editMenuButton(2)">Name / Farbe bearbeiten</button>`:''}</div>`:'';
+ show(title,(cat==='se'?'<button onclick="list()">‹ '+esc(db.menu[0].name)+'</button>':'')+`<div class="page-edit-bar"><button onclick="togglePageEdit(${fav?1:0},'${cat}')">Seite bearbeiten</button></div><div class="grid">${seButton}${items}</div>`+(l.length?'':'<p>Noch leer.</p>')+(fav?'':`<button class="p" onclick="edit(0,'${cat}')">Neuen ${cat==='drill'?'Drill':cat==='se'?'Button':'Schiesstest'} erstellen</button>`)+(cat==='se'?`<label>Hintergrundfarbe<input type="color" value="${db.seBg}" oninput="db.seBg=this.value;save();document.body.style.background=this.value"></label>`:''));
+ if(cat==='se')document.body.style.background=db.seBg;
+}
+function togglePageEdit(fav,cat){pageEdit=!pageEdit;list(fav,cat,true);if(pageEdit){const b=$('.page-edit-bar button');if(b)b.textContent='Bearbeitung beenden'}}
+function editMenuButton(i){show('Button bearbeiten',`<label>Name<input id="menuName" value="${esc(db.menu[i].name)}"></label><label>Farbe<input id="menuColor" type="color" value="${db.menu[i].color}"></label><button class="p" onclick="db.menu[${i}].name=$('#menuName').value;db.menu[${i}].color=$('#menuColor').value;save();list()">Speichern</button>`)}
+function dragStart(e,id,cat){if(!pageEdit)return;dragData={id,cat};e.currentTarget.classList.add('dragging')}
+function reorderTo(id,cat){if(!dragData)return;if(dragData.cat!==cat||dragData.id===id){dragData=null;document.querySelectorAll('.dragging').forEach(x=>x.classList.remove('dragging'));return;}const from=db.tests.findIndex(t=>t.id===dragData.id),ordered=db.tests.filter(t=>(t.cat||'test')===cat),fromPos=ordered.findIndex(t=>t.id===dragData.id),toPos=ordered.findIndex(t=>t.id===id),item=db.tests.splice(from,1)[0],target=db.tests.findIndex(t=>t.id===id);if(target>=0)db.tests.splice(target+(fromPos<toPos?1:0),0,item);dragData=null;save();list(0,cat,true);if(pageEdit){const b=$('.page-edit-bar button');if(b)b.textContent='Bearbeitung beenden'}}
 document.addEventListener('pointerup',e=>{if(!dragData)return;const target=document.elementFromPoint(e.clientX,e.clientY)?.closest('.test-item');if(target)reorderTo(Number(target.dataset.testId),dragData.cat);else{document.querySelectorAll('.dragging').forEach(x=>x.classList.remove('dragging'));dragData=null}});
-document.addEventListener('dragstart',e=>{const item=e.target.closest('.test-item');if(item)dragData={id:Number(item.dataset.testId),cat:item.closest('#app').querySelector('h2')?.textContent==='Drills'?'drill':'test'}});
+document.addEventListener('dragstart',e=>{const item=e.target.closest('.test-item');if(item&&pageEdit)dragData={id:Number(item.dataset.testId),cat:item.dataset.cat||'test'}});
 document.addEventListener('dragover',e=>{if(e.target.closest('.test-item'))e.preventDefault()});
 document.addEventListener('drop',e=>{const item=e.target.closest('.test-item');if(item&&dragData){e.preventDefault();reorderTo(Number(item.dataset.testId),dragData.cat)}});
 
@@ -115,7 +130,8 @@ app.innerHTML=`<button onclick="${stage===null?'home()':'sheet()'}">‹ Zurück<
 <div class="row"><label>Startverzug<select onchange="set.mode=this.value">${[['off','Sofort'],['fixed','Fix'],['random','Zufällig']].map(([v,l])=>`<option value="${v}" ${set.mode==v?'selected':''}>${l}</option>`).join('')}</select></label><label>Startverzug in Sekunden<input inputmode="decimal" type="number" min="0" step="0.1" value="${set.delay}" oninput="set.delay=Math.max(0,num(this.value))"></label></div><small>Bei Zufällig wird eine zufällige Verzögerung zwischen 0 und dem eingestellten Wert verwendet.</small>
 <div class="row"><label>Schusszahl (0 = offen)<input inputmode="numeric" value="${set.n}" oninput="set.n=num(this.value)"></label><label>Zeitlimit s (0 = ohne)<input inputmode="decimal" value="${set.par}" oninput="set.par=num(this.value)"></label></div>
 <label>Auslöseschwelle (höher = unempfindlicher)<input type="range" min="0.05" max="0.95" step="0.05" value="${set.thr}" oninput="set.thr=+this.value"></label><meter id="lvl" max="1" value="0"></meter>
-<div class="echo-row"><label for="echoLock">Echosperre in Millisekunden</label><button type="button" class="info-btn" onclick="alert('Die Echosperre ist die Mindestzeit zwischen zwei erkannten Schüssen. Sie hilft, Nachhall oder mehrfach erkannte Impulse desselben Schusses auszublenden. Ein höherer Wert reduziert Fehlauslösungen durch Echo, kann aber schnelle Folgeschüsse verschlucken. Ein tieferer Wert erkennt schnelle Schüsse besser, kann jedoch mehr Echos als Treffer zählen.')" aria-label="Info zur Echosperre">i</button></div><input id="echoLock" inputmode="numeric" type="number" min="0" value="${set.lock}" oninput="set.lock=Math.max(0,num(this.value))"><div id="out"></div>`}
+<div class="echo-row"><label for="echoLock">Echosperre in Millisekunden</label><button type="button" class="info-btn" onclick="echoInfo()" aria-label="Info zur Echosperre">i</button></div><input id="echoLock" inputmode="numeric" type="number" min="0" value="${set.lock}" oninput="set.lock=Math.max(0,num(this.value))"><div id="out"></div>`}
+function echoInfo(){if($('#echoInfoModal'))return;app.insertAdjacentHTML('beforeend',`<div class="modal-backdrop" id="echoInfoModal" role="dialog" aria-modal="true" aria-labelledby="echoInfoTitle" onclick="if(event.target===this)this.remove()"><div class="info-modal"><button class="modal-close" onclick="$('#echoInfoModal').remove()" aria-label="Schliessen">×</button><h3 id="echoInfoTitle">Was bedeutet Echosperre?</h3><p>Die Echosperre ist die Mindestzeit zwischen zwei erkannten Schüssen. Sie hilft, Nachhall oder mehrfach erkannte Impulse desselben Schusses auszublenden.</p><p><b>Höherer Wert:</b> Weniger Fehlauslösungen durch Echo. Sehr schnelle Folgeschüsse können aber übersehen werden.</p><p><b>Tieferer Wert:</b> Schnelle Folgeschüsse werden besser erkannt. Dafür können Echos eher als zusätzliche Treffer zählen.</p><button class="p" onclick="$('#echoInfoModal').remove()">Verstanden</button></div></div>`)}
 
 function stop(){ticks.forEach(clearTimeout);ticks=[];nodes.forEach(n=>{try{n.stop?.()}catch(e){}n.disconnect()});nodes=[];stream?.getTracks().forEach(t=>t.stop());stream=null;ac?.close();ac=null}
 function beep(at,f){const o=ac.createOscillator();o.type='square';o.frequency.value=f;o.connect(ac.destination);o.start(at);o.stop(at+.3);nodes.push(o)}
