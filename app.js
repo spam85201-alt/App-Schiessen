@@ -7,7 +7,7 @@ const ZONE=['A4','20x20','A6','X-Zone','Präz-Kreis'],COL=['Grün','Orange','Bla
 const stageNew=()=>({zone:[],zoneOwn:'',tcol:[],tcolOwn:'',d:'',n:'',t:'',noTime:false,max:'',noPts:false,start:[],info:'',more:[],moreOwn:''});
 let db={tests:[{id:1,name:'Standard Test 1',fav:false,stages:[{...stageNew(),d:7,n:2,t:3,max:20}]}],log:[]};
 try{db=JSON.parse(localStorage.tt)||db}catch(e){}
-function upgrade(){db.menu??=[['Alle Schiesstests','#2a3c35'],['Meine Schiesstests','#2a3c35'],['SE Basilisk','#7a1f1f'],['Drills','#2a3c35'],['Verlauf','#2a3c35'],['Timer','#2a3c35']].map(([name,color])=>({name,color}));db.seBg??='#22303a'}
+function upgrade(){db.menu??=[['Alle Schiesstests','#2a3c35'],['Favoriten','#2a3c35'],['SE Basilisk','#7a1f1f'],['Drills','#2a3c35'],['Verlauf','#2a3c35'],['Timer','#2a3c35']].map(([name,color])=>({name,color}));db.menu[1].name='Favoriten';db.seBg??='#22303a'}
 upgrade();
 const save=()=>{db.run=run;try{localStorage.tt=JSON.stringify(db)}catch(e){alert('Speichern fehlgeschlagen')}};
 const find=id=>db.tests.find(t=>t.id==id);
@@ -18,16 +18,24 @@ const paint=c=>`style="background:${c};color:${ink(c)}"`;
 
 function show(title,html){stop();document.body.style.background='';app.innerHTML=(title?`<button onclick="home()">‹ Start</button><h2>${title}</h2>`:'')+html;scrollTo(0,0)}
 const acts=['list()','list(1)',"list(0,'se')","list(0,'drill')",'history_()','timer()'];
-function home(){show('',`<h1><img src="icon-192.png" alt="">HitTrack</h1>`+db.menu.map((m,i)=>i===2?'':`<button class="big" ${paint(m.color)} onclick="${acts[i]}">${esc(m.name)}</button>`).join('')+'<button onclick="editHome()">Startseite bearbeiten</button>')}
-function editHome(){show('Startseite bearbeiten',db.menu.map((m,i)=>`<div class="row"><input value="${esc(m.name)}" oninput="db.menu[${i}].name=this.value;save()"><input type="color" value="${m.color}" oninput="db.menu[${i}].color=this.value;save()"></div>`).join('')+'<button class="p" onclick="home()">Fertig</button>')}
+function home(){const active=run?`<div class="resume"><div class="resume-head"><b>OFFENES TRAINING</b><span>● Aktiv</span></div><h2>${esc(run.name)}</h2><p>Ein angefangener Durchlauf ist gespeichert.</p><button class="p resume-btn" onclick="sheet()">Training fortsetzen →</button><button class="resume-discard" onclick="if(confirm('Offenes Training wirklich verwerfen? Alle noch nicht gespeicherten Ergebnisse gehen verloren.')){run=null;save();home()}">Training verwerfen</button></div>`:'';show('',`<h1><img src="icon-192.png" alt="">HitTrack</h1>`+active+[0,3,1,4,5].map(i=>`<button class="big" ${paint(db.menu[i].color)} onclick="${acts[i]}">${esc(i===1?'Favoriten':db.menu[i].name)}</button>`).join('')+'<button onclick="editHome()">Startseite bearbeiten</button>')}
+function editHome(){show('Startseite bearbeiten','<p>Die Reihenfolge der Hauptbereiche ist festgelegt: Alle Schiesstests, Drills, Favoriten, Verlauf und Timer.</p><button class="p" onclick="home()">Fertig</button>')}
 
 const back=c=>c==='se'?"list(0,'se')":c==='drill'?"list(0,'drill')":'list()';
 function list(fav,cat='test'){const l=db.tests.filter(t=>fav?t.fav:(t.cat||'test')===cat);
-const title=esc(db.menu[fav?1:cat==='se'?2:cat==='drill'?3:0].name);
-show(title,(cat==='se'?'<button onclick="list()">‹ '+esc(db.menu[0].name)+'</button>':'')+'<div class="grid">'+(!fav&&cat==='test'?`<button class="big" ${paint(db.menu[2].color)} onclick="list(0,'se')">${esc(db.menu[2].name)}</button>`:'')+l.map(t=>`<button class="big" ${t.color?paint(t.color):''} onclick="detail(${t.id})">${t.fav?'★ ':''}${esc(t.name)}</button>`).join('')+'</div>'
+const title=fav?'Favoriten':esc(db.menu[cat==='se'?2:cat==='drill'?3:0].name);
+const items=l.map(t=>`<button class="big test-item" data-test-id="${t.id}" draggable="true" ${t.color?paint(t.color):''} onpointerdown="dragStart(event,${t.id},'${cat}')" onclick="detail(${t.id})">${t.fav?'★ ':''}${esc(t.name)} <small class="drag-hint">⠿</small></button>`).join('');
+show(title,(cat==='se'?'<button onclick="list()">‹ '+esc(db.menu[0].name)+'</button>':'')+'<div class="grid">'+(!fav&&cat==='test'?`<button class="big" ${paint(db.menu[2].color)} onclick="list(0,'se')">${esc(db.menu[2].name)}</button>`:'')+items+'</div>'
 +(l.length?'':'<p>Noch leer.</p>')+(fav?'':`<button class="p" onclick="edit(0,'${cat}')">Neuen ${cat==='drill'?'Drill':cat==='se'?'Button':'Schiesstest'} erstellen</button>`)
 +(cat==='se'?`<label>Hintergrundfarbe<input type="color" value="${db.seBg}" oninput="db.seBg=this.value;save();document.body.style.background=this.value"></label>`:''));
 if(cat==='se')document.body.style.background=db.seBg}
+let dragData=null;
+function dragStart(e,id,cat){dragData={id,cat};e.currentTarget.classList.add('dragging')}
+function reorderTo(id,cat){if(!dragData)return;if(dragData.cat!==cat||dragData.id===id){dragData=null;document.querySelectorAll('.dragging').forEach(x=>x.classList.remove('dragging'));return;}const from=db.tests.findIndex(t=>t.id===dragData.id),to=db.tests.findIndex(t=>t.id===id);if(from<0||to<0)return;const category=(t)=>((t.cat||'test')===cat),ordered=db.tests.filter(category),fromPos=ordered.findIndex(t=>t.id===dragData.id),toPos=ordered.findIndex(t=>t.id===id),item=db.tests.splice(from,1)[0],target=db.tests.findIndex(t=>t.id===id);db.tests.splice(target+(fromPos<toPos?1:0),0,item);dragData=null;save();list(0,cat)}
+document.addEventListener('pointerup',e=>{if(!dragData)return;const target=document.elementFromPoint(e.clientX,e.clientY)?.closest('.test-item');if(target)reorderTo(Number(target.dataset.testId),dragData.cat);else{document.querySelectorAll('.dragging').forEach(x=>x.classList.remove('dragging'));dragData=null}});
+document.addEventListener('dragstart',e=>{const item=e.target.closest('.test-item');if(item)dragData={id:Number(item.dataset.testId),cat:item.closest('#app').querySelector('h2')?.textContent==='Drills'?'drill':'test'}});
+document.addEventListener('dragover',e=>{if(e.target.closest('.test-item'))e.preventDefault()});
+document.addEventListener('drop',e=>{const item=e.target.closest('.test-item');if(item&&dragData){e.preventDefault();reorderTo(Number(item.dataset.testId),dragData.cat)}});
 
 const facts=s=>`${s.d} m, ${s.n} Schuss, ${s.noTime||!num(s.t)?'ohne Zeitlimite':s.t+' s'}, ${s.noPts||!num(s.max)?'ohne Punkte':'max. '+s.max+' Punkte'}`;
 const pos=s=>[...(s.start||[]),s.info].filter(Boolean).join(', ');
@@ -66,10 +74,7 @@ const i=db.tests.findIndex(t=>t.id==draft.id);i<0?db.tests.push(draft):db.tests[
 
 const isSE=t=>t.cat==='se'||/basilisk/i.test(t.name);
 const fresh=t=>t.stages.map(s=>({...s,p:'',zeit:'',shots:[]}));
-function start(id){const t=find(id);
-if(run&&run.id===id&&confirm('Angefangenen Durchlauf fortsetzen?'))return sheet();
-if(isSE(t))return show(esc(t.name),'<p>Wie viele Personen schiessen?</p><div class="grid">'+[1,2,3,4].map(n=>`<button class="big" onclick="team(${id},${n})">${n}</button>`).join('')+'</div>');
-run={id,name:t.name,res:fresh(t)};sheet()}
+function start(id){const t=find(id);if(run&&run.id===id)return sheet();if(run&&!confirm('Ein anderes Training ist noch offen. Soll es verworfen und dieses Training gestartet werden?'))return;if(isSE(t))return show(esc(t.name),'<p>Wie viele Personen schiessen?</p><div class="grid">'+[1,2,3,4].map(n=>`<button class="big" onclick="team(${id},${n})">${n}</button>`).join('')+'</div>');run={id,name:t.name,res:fresh(t)};save();sheet()}
 function team(id,n){const t=find(id);run={id,name:t.name,ppt:5,cur:0,people:Array.from({length:n},(_,i)=>({name:'Person '+(i+1),res:fresh(t),note:'',hits:''}))};run.res=run.people[0].res;save();sheet()}
 function pick(i){run.cur=i;run.res=run.people[i].res;save();sheet()}
 const stats=(p,ppt)=>{const time=p.res.reduce((a,r)=>a+num(r.zeit),0),hits=num(p.hits);return{time,hits,pts:hits*ppt}};
@@ -83,8 +88,8 @@ function dropPerson(){if(run.people.length>1&&confirm('Diese Person entfernen?')
 function sum(){const e=$('#sum');if(e)e.innerHTML=table(run.people,run.ppt);save()}
 function sheet(){const P=run.people,p=P&&P[run.cur];if(P)run.res=p.res;
 show(esc(run.name),(P?'<div class="grid">'+P.map((x,i)=>`<button class="${i===run.cur?'p':''}" onclick="pick(${i})">${esc(x.name)}</button>`).join('')+`</div><label>Name<input id="pname" value="${esc(p.name)}" oninput="run.people[run.cur].name=this.value;sum()"></label><button onclick="editPerson()">Durchgänge dieser Person bearbeiten</button><button onclick="copyPerson()">Person duplizieren (mit allen Durchgängen)</button>${P.length>1?'<button onclick="dropPerson()">Diese Person entfernen</button>':''}`:'')
-+run.res.map((r,i)=>`<div class="box"><b>${facts(r)}</b>${desc(r)}<div class="row">${P||r.noPts?'':`<label>Punkte<input inputmode="decimal" value="${esc(r.p)}" oninput="run.res[${i}].p=this.value"></label>`}
-<label>Zeit (s)<input inputmode="decimal" value="${esc(r.zeit)}" oninput="run.res[${i}].zeit=this.value;${P?'sum()':''}"></label></div>
++run.res.map((r,i)=>`<div class="box"><b>${facts(r)}</b>${desc(r)}<div class="row">${P||r.noPts?'':`<label>Punkte<input inputmode="decimal" value="${esc(r.p)}" oninput="run.res[${i}].p=this.value;save()"></label>`}
+<label>Zeit (s)<input inputmode="decimal" value="${esc(r.zeit)}" oninput="run.res[${i}].zeit=this.value;${P?'sum()':'save()'}"></label></div>
 ${r.shots.length?'<small>Schüsse: '+r.shots.map(x=>x.toFixed(2)).join(', ')+'</small>':''}<button onclick="timer(${i})">Mit Timer schiessen</button></div>`).join('')
 +(P?`<label>Notizen zu dieser Person<textarea rows="3" oninput="run.people[run.cur].note=this.value;save()">${esc(p.note)}</textarea></label>
 <label>Anzahl Treffer<input inputmode="numeric" value="${esc(p.hits)}" oninput="run.people[run.cur].hits=this.value;sum()"></label>
@@ -102,22 +107,15 @@ function backup(){const a=document.createElement('a');a.href=URL.createObjectURL
 async function restore(el){try{const d=JSON.parse(await el.files[0].text());if(!d.tests||!d.log)throw 0;if(confirm('Aktuelle Daten ersetzen?')){db=d;upgrade();save();history_()}}catch(e){alert('Keine gültige Sicherungsdatei')}}
 
 // ---------- Timer ----------
-let ac,stream,nodes=[],ticks=[],shots=[],stage=null,set={mode:'fixed',delay:3,min:2,max:4,thr:0.5,lock:120,n:0,par:0};
+let ac,stream,nodes=[],ticks=[],shots=[],stage=null,set={mode:'fixed',delay:3,thr:0.5,lock:120,n:0,par:0};
 function timer(i){show('Timer','');stage=i??null;shots=[];
 if(stage!==null){const r=run.res[stage];set.n=r.n;set.par=r.noTime?0:r.t}
-// Alte gespeicherte Timer-Einstellungen auf das neue Format abbilden.
-if(set.mode==='r'){set.mode='random';set.min??=2;set.max??=4}
-else if(set.mode!=='fixed'&&set.mode!=='random'){set.delay=Number(set.mode)||0;set.mode='fixed'}
 app.innerHTML=`<button onclick="${stage===null?'home()':'sheet()'}">‹ Zurück</button><div id="clock">0.00</div><div id="msg" style="text-align:center">Bereit${stage!==null&&run.people?': '+esc(run.people[run.cur].name):''}</div>
-<button class="p big" onclick="go()">Start</button><button onclick="stop();$('#msg').textContent='Gestoppt';$('#clock').textContent='0.00'">Stopp</button>
-<label>Startverzug<select id="delayMode" onchange="set.mode=this.value;timerSettings()"><option value="fixed" ${set.mode==='fixed'?'selected':''}>Fixe Zeit</option><option value="random" ${set.mode==='random'?'selected':''}>Zufallszeit</option></select></label>
-<div id="delaySettings"></div>
+<div class="row timer-actions"><button class="p timer-start" onclick="go()">Start</button><button class="timer-stop" onclick="stop();$('#msg').textContent='Gestoppt'">Stopp</button></div>
+<div class="row"><label>Startverzug<select onchange="set.mode=this.value">${[['off','Sofort'],['fixed','Fix'],['random','Zufällig']].map(([v,l])=>`<option value="${v}" ${set.mode==v?'selected':''}>${l}</option>`).join('')}</select></label><label>Startverzug in Sekunden<input inputmode="decimal" type="number" min="0" step="0.1" value="${set.delay}" oninput="set.delay=Math.max(0,num(this.value))"></label></div><small>Bei Zufällig wird eine zufällige Verzögerung zwischen 0 und dem eingestellten Wert verwendet.</small>
 <div class="row"><label>Schusszahl (0 = offen)<input inputmode="numeric" value="${set.n}" oninput="set.n=num(this.value)"></label><label>Zeitlimit s (0 = ohne)<input inputmode="decimal" value="${set.par}" oninput="set.par=num(this.value)"></label></div>
 <label>Auslöseschwelle (höher = unempfindlicher)<input type="range" min="0.05" max="0.95" step="0.05" value="${set.thr}" oninput="set.thr=+this.value"></label><meter id="lvl" max="1" value="0"></meter>
-<label>Echosperre in Millisekunden<input inputmode="numeric" value="${set.lock}" oninput="set.lock=num(this.value)"></label><div id="out"></div>`;
-timerSettings()}
-function timerSettings(){const el=$('#delaySettings');if(!el)return;
-el.innerHTML=set.mode==='fixed'?`<label>Startverzug in Sekunden<input type="number" min="0" max="60" step="0.1" value="${set.delay}" oninput="set.delay=Math.max(0,Math.min(60,num(this.value)))"></label>`:`<div class="row"><label>Minimum (Sek.)<input type="number" min="0" max="60" step="0.1" value="${set.min}" oninput="set.min=Math.max(0,Math.min(60,num(this.value)))"></label><label>Maximum (Sek.)<input type="number" min="0" max="60" step="0.1" value="${set.max}" oninput="set.max=Math.max(0,Math.min(60,num(this.value)))"></label></div>`}
+<div class="echo-row"><label for="echoLock">Echosperre in Millisekunden</label><button type="button" class="info-btn" onclick="alert('Die Echosperre ist die Mindestzeit zwischen zwei erkannten Schüssen. Sie hilft, Nachhall oder mehrfach erkannte Impulse desselben Schusses auszublenden. Ein höherer Wert reduziert Fehlauslösungen durch Echo, kann aber schnelle Folgeschüsse verschlucken. Ein tieferer Wert erkennt schnelle Schüsse besser, kann jedoch mehr Echos als Treffer zählen.')" aria-label="Info zur Echosperre">i</button></div><input id="echoLock" inputmode="numeric" type="number" min="0" value="${set.lock}" oninput="set.lock=Math.max(0,num(this.value))"><div id="out"></div>`}
 
 function stop(){ticks.forEach(clearTimeout);ticks=[];nodes.forEach(n=>{try{n.stop?.()}catch(e){}n.disconnect()});nodes=[];stream?.getTracks().forEach(t=>t.stop());stream=null;ac?.close();ac=null}
 function beep(at,f){const o=ac.createOscillator();o.type='square';o.frequency.value=f;o.connect(ac.destination);o.start(at);o.stop(at+.3);nodes.push(o)}
@@ -127,8 +125,7 @@ try{ac=new (window.AudioContext||window.webkitAudioContext)();await ac.resume();
 stream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:false,noiseSuppression:false,autoGainControl:false}})}
 catch(e){stop();$('#msg').textContent='Kein Mikrofonzugriff. Bitte in den Browser-Einstellungen erlauben.';return}
 navigator.wakeLock?.request('screen').catch(()=>{});
-let delay=set.mode==='random'?Math.min(set.min,set.max)+Math.random()*Math.abs(set.max-set.min):Math.max(0,set.delay);
-if(!Number.isFinite(delay))delay=0;
+const delay=set.mode==='off'?0:set.mode==='random'?Math.random()*set.delay:set.delay;
 const t0=ac.currentTime+delay+0.1;let ref=null,last=-9;
 const src=ac.createMediaStreamSource(stream),p=ac.createScriptProcessor(1024,1,1);
 p.onaudioprocess=e=>{const d=e.inputBuffer.getChannelData(0),sr=ac.sampleRate,begin=e.playbackTime-d.length/sr;let peak=0;
@@ -141,9 +138,8 @@ if(z>.32&&a>=set.thr&&t-last>set.lock/1000){last=t;hit(z)}}
 const m=$('#lvl');if(m)m.value=peak};
 src.connect(p);p.connect(ac.destination);nodes.push(src,p);
 beep(t0,1800);if(set.par)beep(t0+set.par,900);
-$('#msg').textContent=delay>0?'Start in ...':'Los!';
-const countdown=()=>{const left=t0-ac.currentTime; if(left>0){$('#clock').textContent=Math.max(0,left-0.1).toFixed(1);$('#msg').textContent='Start in ...'}else{$('#clock').textContent='0.0';$('#msg').textContent='Los!';clearInterval(countId)}};
-const countId=setInterval(countdown,30);ticks.push(countId);countdown()}
+$('#msg').textContent=delay?'Achtung ...':'Los!';
+ticks.push(setTimeout(()=>$('#msg').textContent='Los!',delay*1000+100))}
 
 function hit(z){if(set.n&&shots.length>=set.n)return;shots.push(z);$('#clock').textContent=z.toFixed(2);
 $('#out').innerHTML='<table><tr><th>Schuss</th><th>Zeit</th><th>Split</th></tr>'+shots.map((s,i)=>`<tr><td>${i+1}</td><td>${s.toFixed(2)}</td><td>${i?(s-shots[i-1]).toFixed(2):'–'}</td></tr>`).join('')+
