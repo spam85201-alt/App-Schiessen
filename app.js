@@ -1,3 +1,9 @@
+// Eigene Meldungsfenster (die System-Meldungen zeigen immer die Webadresse an)
+let dialogClose=null;
+function ask(text,onlyOk){return new Promise(done=>{dialogClose?.(false);const d=document.createElement('div');d.className='modal-backdrop';d.style.cssText='position:fixed;inset:0;z-index:100;display:flex;align-items:center;justify-content:center;padding:24px;background:#000a';
+d.innerHTML='<div role="alertdialog" aria-modal="true" style="background:var(--card);color:var(--ink);border:1px solid var(--sig);border-radius:16px;padding:20px;max-width:360px;width:100%"><p></p><div class="row">'+(onlyOk?'':'<button>Abbrechen</button>')+'<button class="p">OK</button></div></div>';
+d.querySelector('p').textContent=text;const close=v=>{dialogClose=null;d.remove();done(v)};dialogClose=close;d.querySelectorAll('button').forEach(b=>b.onclick=()=>close(b.className==='p'));document.body.appendChild(d)})}
+window.alert=text=>{ask(text,true)};
 const $=s=>document.querySelector(s),app=$('#app');
 const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const num=v=>parseFloat(String(v).replace(',','.'))||0;
@@ -40,11 +46,12 @@ let depth=0,parent=null,skip=false,lastList=()=>list();
 function nav(d,up){parent=up;if(skip)return;const cur=history.state?.d||0;if(d>cur)for(let i=cur+1;i<=d;i++)history.pushState({d:i},'');else if(d<cur){skip=true;history.go(d-cur)}depth=d}
 addEventListener('popstate',()=>{if(skip){skip=false;const cur=history.state?.d||0;if(depth>cur)for(let i=cur+1;i<=depth;i++)history.pushState({d:i},'');return}
 const modal=$('#echoInfoModal');if(modal){modal.remove();history.pushState({d:depth},'');return}
-if($('#editing')&&!confirm('Änderungen verwerfen?')){history.pushState({d:depth},'');return}
+if(dialogClose){dialogClose(false);history.pushState({d:depth},'');return}
+if($('#editing')){history.pushState({d:depth},'');const up=parent;ask('Änderungen verwerfen?').then(ok=>{if(ok&&up)up()});return}
 if(parent)parent()});
 function home(){
  pageEdit=false;nav(0,null);
- const active=run?`<div class="resume"><div class="resume-head"><b>OFFENES TRAINING</b><span>● Aktiv</span></div><h2>${esc(run.name)}</h2><p>Ein angefangener Durchlauf ist gespeichert.</p><button class="p resume-btn" onclick="sheet()">Training fortsetzen →</button><button class="resume-discard" onclick="if(confirm('Offenes Training wirklich verwerfen? Alle noch nicht gespeicherten Ergebnisse gehen verloren.')){run=null;save();home()}">Training verwerfen</button></div>`:'';
+ const active=run?`<div class="resume"><div class="resume-head"><b>OFFENES TRAINING</b><span>● Aktiv</span></div><h2>${esc(run.name)}</h2><p>Ein angefangener Durchlauf ist gespeichert.</p><button class="p resume-btn" onclick="sheet()">Training fortsetzen →</button><button class="resume-discard" onclick="ask('Offenes Training wirklich verwerfen? Alle noch nicht gespeicherten Ergebnisse gehen verloren.').then(ok=>{if(ok){run=null;save();home()}})">Training verwerfen</button></div>`:'';
  const buttons=db.homeOrder.map(i=>`<button class="big" ${paint(db.menu[i].color)} onclick="${acts[i]}">${esc(db.menu[i].name)}</button>`).join('');
  show('',`<h1><img src="icon-192.png" alt="">HitTrack</h1>${active}${buttons}<button onclick="editHome()">Startseite bearbeiten</button>`);
 }
@@ -97,7 +104,7 @@ function detail(id){const t=find(id),c=t.cat||'test';nav(3,lastList);show(esc(t.
 <button onclick="find(${id}).fav=!find(${id}).fav;save();detail(${id})">${t.fav?'★ Aus Favoriten entfernen':'☆ Zu Favoriten'}</button>
 <button onclick="move(${id})">In der Liste nach oben</button><button onclick="edit(${id})">Bearbeiten</button><button onclick="del(${id})">Löschen</button>`)}
 function move(id){const t=find(id),c=t.cat||'test',i=db.tests.indexOf(t);for(let j=i-1;j>=0;j--)if((db.tests[j].cat||'test')===c){db.tests[i]=db.tests[j];db.tests[j]=t;break}save();list(0,c)}
-function del(id){if(confirm('Wirklich löschen?')){const c=find(id).cat||'test';db.tests=db.tests.filter(t=>t.id!=id);save();list(0,c)}}
+async function del(id){if(await ask('Wirklich löschen?')){const c=find(id).cat||'test';db.tests=db.tests.filter(t=>t.id!=id);save();list(0,c)}}
 
 let draft;
 function edit(id,cat){draft=id?structuredClone(find(id)):{id:Date.now(),name:'',cat,fav:false,color:'#2a3c35',stages:[stageNew()]};if(!id&&cat==='ipsc')Object.assign(draft.stages[0],{noTime:true,noPts:true});showForm()}
@@ -125,7 +132,7 @@ const i=db.tests.findIndex(t=>t.id==draft.id);i<0?db.tests.push(draft):db.tests[
 const isSE=t=>t.cat==='se'||/basilisk/i.test(t.name);
 const HITS={a:'',c:'',hd:'',st:'',miss:'',ns:'',proc:''};
 const fresh=t=>t.stages.map(s=>({...s,...HITS,p:'',zeit:'',shots:[]}));
-function start(id){const t=find(id);if(run&&run.id===id)return sheet();if(run&&!confirm('Ein anderes Training ist noch offen. Soll es verworfen und dieses Training gestartet werden?'))return;
+async function start(id){const t=find(id);if(run&&run.id===id)return sheet();if(run&&!await ask('Ein anderes Training ist noch offen. Soll es verworfen und dieses Training gestartet werden?'))return;
 if(t.cat==='ipsc')return nav(4,()=>detail(id)),show(esc(t.name),'<p>Wie viele Schützen?</p><div class="grid">'+[1,2,3,4].map(n=>`<button class="big" onclick="team(${id},${n})">${n}</button>`).join('')+'</div>');if(isSE(t))return nav(4,()=>detail(id)),show(esc(t.name),'<p>Wie viele Personen schiessen?</p><div class="grid">'+[1,2,3,4].map(n=>`<button class="big" onclick="team(${id},${n})">${n}</button>`).join('')+'</div>');run={id,name:t.name,res:fresh(t)};save();sheet()}
 function team(id,n){const t=find(id);run={id,name:t.name,ipsc:t.cat==='ipsc',pen:{miss:10,ns:10,proc:10},ppt:5,cur:0,people:Array.from({length:n},(_,i)=>({pf:'Minor',name:'Person '+(i+1),res:fresh(t),note:'',hits:''}))};run.res=run.people[0].res;save();sheet()}
 function pick(i){run.cur=i;run.res=run.people[i].res;save();sheet()}
@@ -136,7 +143,7 @@ return '<table><tr><th>Name</th><th>Zeit s</th><th>Treffer</th><th>Punkte</th><t
 const blank=r=>({...r,...HITS,p:'',zeit:'',shots:[]});
 function copyPerson(){if(run.people.length>=4)return alert('Maximal 4 Personen');const res=structuredClone(run.people[run.cur].res).map(blank);run.people.push({pf:run.people[run.cur].pf,name:'Person '+(run.people.length+1),res,note:'',hits:''});pick(run.people.length-1);$('#pname').select()}
 function editPerson(){const p=run.people[run.cur];draft={person:true,name:p.name,stages:structuredClone(p.res)};showForm()}
-function dropPerson(){if(run.people.length>1&&confirm('Diese Person entfernen?')){run.people.splice(run.cur,1);pick(0)}}
+async function dropPerson(){if(run.people.length>1&&await ask('Diese Person entfernen?')){run.people.splice(run.cur,1);pick(0)}}
 function sum(){const e=$('#sum');if(e)e.innerHTML=table(run.people,run.ppt);save()}
 // ---------- IPSC ----------
 const score=(r,pf,pen)=>Math.max(0,num(r.a)*5+num(r.c)*(pf==='Major'?4:3)+num(r.hd)*(pf==='Major'?2:1)+num(r.st)*5-num(r.miss)*pen.miss-num(r.ns)*pen.ns-num(r.proc)*pen.proc);
@@ -176,11 +183,11 @@ function records(){const best={};db.log.forEach(e=>units(e).forEach(u=>u.res.for
 function stageCup(best,e,u,r,j){const v=stageValue(e,u,r),b=v&&best[[e.name,j,v[0]].join('|')];return b&&b.count>1&&v[1]===b.max?CUP:''}
 function entryCup(e){const m=histSort==='new'?autoMetric(e.name):histSort,all=db.log.filter(x=>x.name===e.name).flatMap(x=>units(x).map(u=>value(total(x,u),m))).filter(v=>v!=null);return all.length>(histSort==='new'?1:0)&&bestOf(e,m)===Math.max(...all)?CUP:''}
 function history_(){nav(1,home);show(esc(db.menu[4].name),db.log.map((e,i)=>i).sort((a,b)=>{if(histSort==='new')return a-b;const x=db.log[a],y=db.log[b];return !!entryCup(y)-!!entryCup(x)||x.name.localeCompare(y.name)||(bestOf(y,histSort)>bestOf(x,histSort)?1:bestOf(y,histSort)<bestOf(x,histSort)?-1:0)}).map(i=>{const e=db.log[i],best=records();if(histFilter&&e.name!==histFilter)return '';const r2=e.res.filter(r=>!r.noPts&&(String(r.p??'').trim()||num(r.max))),sum=k=>r2.reduce((a,r)=>a+num(r[k]),0);
-if(e.ipsc)return `<div class="box"><b>${esc(e.name)}${entryCup(e)}</b> (IPSC)<br><small>${new Date(e.date).toLocaleString('de-CH')}</small>${ipscTable(e.people,e.pen)}<details><summary>Details</summary>${e.people.map(p=>`<p><b>${esc(p.name)}</b><br>${p.res.map((r,j)=>`${stageCup(best,e,p,r,j)}Durchgang ${j+1}: ${num(r.d)} m, A ${num(r.a)}, C ${num(r.c)}, D ${num(r.hd)}, Stahl ${num(r.st)}, Miss ${num(r.miss)}, NS ${num(r.ns)}, VF ${num(r.proc)}, ${num(r.zeit)} s, ${stageLine(r,p.pf,e.pen)}${clips(r)}`).join('<br>')}<br>${esc(p.note)}</p>`).join('')}<button onclick="if(confirm('Eintrag löschen?')){db.log.splice(${i},1);save();history_()}">Eintrag löschen</button></details></div>`;
-if(e.people)return `<div class="box"><b>${esc(e.name)}${entryCup(e)}</b><br><small>${new Date(e.date).toLocaleString('de-CH')}</small>${table(e.people,e.ppt)}<details><summary>Details</summary>${e.people.map(p=>`<p><b>${esc(p.name)}</b><br>${p.res.map((r,j)=>`${stageCup(best,e,p,r,j)}Durchgang ${j+1}: ${num(r.d)} m${shotText(r)}${clips(r)}`).join('<br>')}<br>${esc(p.note)}</p>`).join('')}<button onclick="if(confirm('Eintrag löschen?')){db.log.splice(${i},1);save();history_()}">Eintrag löschen</button></details></div>`;
+if(e.ipsc)return `<div class="box"><b>${esc(e.name)}${entryCup(e)}</b> (IPSC)<br><small>${new Date(e.date).toLocaleString('de-CH')}</small>${ipscTable(e.people,e.pen)}<details><summary>Details</summary>${e.people.map(p=>`<p><b>${esc(p.name)}</b><br>${p.res.map((r,j)=>`${stageCup(best,e,p,r,j)}Durchgang ${j+1}: ${num(r.d)} m, A ${num(r.a)}, C ${num(r.c)}, D ${num(r.hd)}, Stahl ${num(r.st)}, Miss ${num(r.miss)}, NS ${num(r.ns)}, VF ${num(r.proc)}, ${num(r.zeit)} s, ${stageLine(r,p.pf,e.pen)}${clips(r)}`).join('<br>')}<br>${esc(p.note)}</p>`).join('')}<button onclick="ask('Eintrag löschen?').then(ok=>{if(ok){db.log.splice(${i},1);save();history_()}})">Eintrag löschen</button></details></div>`;
+if(e.people)return `<div class="box"><b>${esc(e.name)}${entryCup(e)}</b><br><small>${new Date(e.date).toLocaleString('de-CH')}</small>${table(e.people,e.ppt)}<details><summary>Details</summary>${e.people.map(p=>`<p><b>${esc(p.name)}</b><br>${p.res.map((r,j)=>`${stageCup(best,e,p,r,j)}Durchgang ${j+1}: ${num(r.d)} m${shotText(r)}${clips(r)}`).join('<br>')}<br>${esc(p.note)}</p>`).join('')}<button onclick="ask('Eintrag löschen?').then(ok=>{if(ok){db.log.splice(${i},1);save();history_()}})">Eintrag löschen</button></details></div>`;
 return `<div class="box"><b>${esc(e.name)}${entryCup(e)}</b><br><small>${new Date(e.date).toLocaleString('de-CH')}</small>${r2.length?`<br>${sum('p')} Punkte${sum('max')?' von '+sum('max'):''}`:''}
 <details><summary>Details</summary>${e.res.map((r,j)=>`<p>${stageCup(best,e,{res:e.res},r,j)}<b>Durchgang ${j+1}</b><br>${facts(r)}${desc(r)}${shotText(r)}${r.noPts||!String(r.p??'').trim()?'':'<br>Punkte: '+esc(r.p)}</p>`).join('')}
-<button onclick="if(confirm('Eintrag löschen?')){db.log.splice(${i},1);save();history_()}">Eintrag löschen</button></details></div>`}).join('')||'<p>Noch keine Ergebnisse.</p>')
+<button onclick="ask('Eintrag löschen?').then(ok=>{if(ok){db.log.splice(${i},1);save();history_()}})">Eintrag löschen</button></details></div>`}).join('')||'<p>Noch keine Ergebnisse.</p>')
 if(histFilter&&!db.log.some(e=>e.name===histFilter)){histFilter='';return history_()}
 $('h2').insertAdjacentHTML('afterend',`<label>Test filtern<select onchange="histFilter=this.value;history_()"><option value="">Alle Tests</option>${[...new Set(db.log.map(e=>e.name))].sort().map(n=>`<option ${n===histFilter?'selected':''}>${esc(n)}</option>`).join('')}</select></label>`);
 $('h2').insertAdjacentHTML('afterend',`<label>Sortieren<select onchange="histSort=this.value;history_()">${[['new','Neueste zuerst'],['time','Schnellste Zeit'],['pts','Meiste Punkte'],['hf','Bester Hitfaktor']].map(([v,l])=>`<option value="${v}" ${v===histSort?'selected':''}>${l}</option>`).join('')}</select></label>`);
@@ -189,7 +196,7 @@ const asUrl=b=>new Promise(ok=>{const r=new FileReader();r.onload=()=>ok(r.resul
 async function getFiles(){const out={};try{const keys=await idb('readonly',o=>o.getAllKeys());for(const k of keys)out[k]=await asUrl(await idb('readonly',o=>o.get(k)))}catch(e){alert('Anhänge konnten nicht mitgesichert werden')}return out}
 async function putFiles(files){for(const [k,u] of Object.entries(files||{})){const b=await(await fetch(u)).blob();await idb('readwrite',o=>o.put(b,k))}}
 async function backup(){const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify({...db,files:await getFiles()})],{type:'application/json'}));a.download='hittrack-sicherung.json';a.click()}
-async function restore(el){try{const d=JSON.parse(await el.files[0].text());if(!d.tests||!d.log)throw 0;if(confirm('Aktuelle Daten ersetzen?')){await putFiles(d.files);delete d.files;db=d;upgrade();repair();migrate();save();history_()}}catch(e){alert('Keine gültige Sicherungsdatei')}}
+async function restore(el){try{const d=JSON.parse(await el.files[0].text());if(!d.tests||!d.log)throw 0;if(await ask('Aktuelle Daten ersetzen?')){await putFiles(d.files);delete d.files;db=d;upgrade();repair();migrate();save();history_()}}catch(e){alert('Keine gültige Sicherungsdatei')}}
 
 // ---------- Timer ----------
 let ac,stream,nodes=[],ticks=[],shots=[],stage=null,set={mode:'fixed',delay:3,thr:0.5,lock:120,n:0,par:0};
