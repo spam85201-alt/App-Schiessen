@@ -9,7 +9,7 @@ let db={tests:[{id:1,name:'Standard Test 1',fav:false,stages:[{...stageNew(),d:7
 try{db=JSON.parse(localStorage.tt)||db}catch(e){}
 function upgrade(){
  db.menu??=[['Alle Schiesstests','#2a3c35'],['Favoriten','#2a3c35'],['SE Basilisk','#7a1f1f'],['Drills','#2a3c35'],['Verlauf','#2a3c35'],['Timer','#2a3c35']].map(([name,color])=>({name,color}));
- db.menu[1].name='Favoriten';db.seBg??='#22303a';db.homeOrder??=[0,3,1,4,5];
+ db.menu[1].name='Favoriten';db.menu[6]??={name:'IPSC',color:'#2a3c35'};db.seBg??='#22303a';db.homeOrder??=[0,3,1,4,5];if(!db.homeOrder.includes(6))db.homeOrder.splice(db.homeOrder.indexOf(3)+1,0,6);
  db.tests.forEach(t=>{t.color??='#2a3c35'});
 }
 upgrade();
@@ -27,7 +27,7 @@ document.addEventListener?.('visibilitychange',()=>run&&save());
 const ink=c=>{const n=parseInt(c.slice(1),16);return (n>>16)*.3+(n>>8&255)*.59+(n&255)*.11>140?'#111':'#fff'};
 const paint=c=>c==='#2a3c35'?'':`style="background:${c};color:${ink(c)}"`;
 function show(title,html){stop();document.body.style.background='';app.innerHTML=(title?`<button onclick="home()">‹ Start</button><h2>${title}</h2>`:'')+html;scrollTo(0,0)}
-const acts=['list()','list(1)',"list(0,'se')","list(0,'drill')",'history_()','timer()'];
+const acts=['list()','list(1)',"list(0,'se')","list(0,'drill')",'history_()','timer()',"list(0,'ipsc')"];
 let pageEdit=false,dragData=null;
 // Zurück-Taste des Handys: ein Verlaufseintrag pro Ebene
 let depth=0,parent=null,skip=false,lastList=()=>list();
@@ -51,11 +51,11 @@ const back=c=>c==='se'?"list(0,'se')":c==='drill'?"list(0,'drill')":'list()';
 function list(fav,cat='test',keepEdit=false){
  if(!keepEdit)pageEdit=false;
  lastList=()=>list(fav,cat);lastFav=fav?1:0;lastCat=cat;nav(cat==='se'?2:1,cat==='se'?()=>list():home);
- const l=db.tests.filter(t=>fav?t.fav:(t.cat||'test')===cat),menuIndex=cat==='se'?2:cat==='drill'?3:0;
+ const l=db.tests.filter(t=>fav?t.fav:(t.cat||'test')===cat),menuIndex=cat==='se'?2:cat==='drill'?3:cat==='ipsc'?6:0;
  const title=fav?'Favoriten':esc(db.menu[menuIndex].name);
  const items=l.map(t=>`<div class="test-edit-wrap"><button class="big test-item" data-test-id="${t.id}" data-cat="${cat}" draggable="true" ${t.color?paint(t.color):''} onpointerdown="dragStart(event,${t.id},'${cat}')" onclick="detail(${t.id})">${t.fav?'★ ':''}${esc(t.name)} <small class="drag-hint">⠿</small></button>${pageEdit?`<button class="edit-inline" onclick="editLook(${t.id})">Name / Farbe bearbeiten</button>`:''}</div>`).join('');
  const seButton=!fav&&cat==='test'?`<div class="test-edit-wrap"><button class="big" ${paint(db.menu[2].color)} onclick="list(0,'se')">${esc(db.menu[2].name)}</button>${pageEdit?`<button class="edit-inline" onclick="editMenuButton(2)">Name / Farbe bearbeiten</button>`:''}</div>`:'';
- show(title,(cat==='se'?'<button onclick="list()">‹ '+esc(db.menu[0].name)+'</button>':'')+`<div style="min-height:calc(100vh - 290px)"><div class="page-edit-bar"><button onclick="togglePageEdit(${fav?1:0},'${cat}')">Seite bearbeiten</button></div><div class="grid">${seButton}${items}</div>`+(l.length?'':'<p>Noch leer.</p>')+(cat==='se'?`<label>Hintergrundfarbe<input type="color" value="${db.seBg==='#22303a'?theme()[1]:db.seBg}" oninput="db.seBg=this.value;save();document.body.style.background=this.value"></label>`:'')+'</div>'+(fav?'':`<button class="p" onclick="edit(0,'${cat}')">Neuen ${cat==='drill'?'Drill':cat==='se'?'Button':'Schiesstest'} erstellen</button>`));
+ show(title,(cat==='se'?'<button onclick="list()">‹ '+esc(db.menu[0].name)+'</button>':'')+`<div style="min-height:calc(100vh - 290px)"><div class="page-edit-bar"><button onclick="togglePageEdit(${fav?1:0},'${cat}')">Seite bearbeiten</button></div><div class="grid">${seButton}${items}</div>`+(l.length?'':'<p>Noch leer.</p>')+(cat==='se'?`<label>Hintergrundfarbe<input type="color" value="${db.seBg==='#22303a'?theme()[1]:db.seBg}" oninput="db.seBg=this.value;save();document.body.style.background=this.value"></label>`:'')+'</div>'+(fav?'':`<button class="p" onclick="edit(0,'${cat}')">Neuen ${cat==='drill'?'Drill':cat==='ipsc'?'IPSC-Test':cat==='se'?'Button':'Schiesstest'} erstellen</button>`));
  if(cat==='se')document.body.style.background=db.seBg==='#22303a'?'':db.seBg;
  if(pageEdit)$('.page-edit-bar button').textContent='Bearbeitung beenden';
 }
@@ -85,7 +85,7 @@ function move(id){const t=find(id),c=t.cat||'test',i=db.tests.indexOf(t);for(let
 function del(id){if(confirm('Wirklich löschen?')){const c=find(id).cat||'test';db.tests=db.tests.filter(t=>t.id!=id);save();list(0,c)}}
 
 let draft;
-function edit(id,cat){draft=id?structuredClone(find(id)):{id:Date.now(),name:'',cat,fav:false,color:'#2a3c35',stages:[stageNew()]};showForm()}
+function edit(id,cat){draft=id?structuredClone(find(id)):{id:Date.now(),name:'',cat,fav:false,color:'#2a3c35',stages:[stageNew()]};if(!id&&cat==='ipsc')Object.assign(draft.stages[0],{noTime:true,noPts:true});showForm()}
 const boxes=(i,key,all)=>all.map(o=>`<label class="chk"><input type="checkbox" ${(draft.stages[i][key]||[]).includes(o)?'checked':''} onchange="tick(${i},'${key}','${o}',this.checked)">${o}</label>`).join('');
 function tick(i,k,o,on){const s=draft.stages[i];s[k]=(s[k]||[]).filter(x=>x!==o);if(on)s[k].push(o);mark(i,k)}
 const OWN={zone:'zoneOwn',tcol:'tcolOwn',start:'info',more:'moreOwn'};
@@ -98,8 +98,9 @@ function showForm(to){nav(draft.person?5:4,draft.person?sheet:find(draft.id)?()=
 draft.stages.map((s,i)=>`<div class="box" id="s${i}"><b>Durchgang ${i+1}</b>`+'<div class="row top"><div>'+field(i,'d','Distanz (m)',dec)+field(i,'n','Anzahl Schuss',dec).replace('<label>','</div><div><label>')+'</div></div><div class="row top"><div>'+field(i,'t','Zeit (s)',dec+(s.noTime?' disabled':''))+off(i,'noTime','t','ohne Zeitlimite')+'</div><div>'+field(i,'max','Max. Punkte',dec+(s.noPts?' disabled':''))+off(i,'noPts','max','ohne Punkte')+'</div></div>'+fold(i,'zone','Zielzone',ZONE)+fold(i,'tcol','Zielfarbe',COL)
 +fold(i,'start','Startposition',START)+fold(i,'more','Weitere Details',MORE)
 +`<button onclick="copyStage(${i})">Durchgang duplizieren</button><button onclick="draft.stages.splice(${i},1);showForm()">Durchgang entfernen</button></div>`).join('')+
-'<button onclick="draft.stages.push(stageNew());showForm(draft.stages.length-1)">Durchgang hinzufügen</button><button class="p" onclick="keep()">Speichern</button><button onclick="draft.person?sheet():list(0,draft.cat||\'test\')">Abbrechen</button>');
+'<button onclick="addStage()">Durchgang hinzufügen</button><button class="p" onclick="keep()">Speichern</button><button onclick="draft.person?sheet():list(0,draft.cat||\'test\')">Abbrechen</button>');
 if(to!=null)$('#s'+to)?.scrollIntoView();else if(again)scrollTo(0,y)}
+function addStage(){const x=draft.cat==='ipsc';draft.stages.push({...stageNew(),noTime:x,noPts:x});showForm(draft.stages.length-1)}
 function copyStage(i){const c=structuredClone(draft.stages[i]);if(c.shots)Object.assign(c,{p:'',zeit:'',shots:[]});draft.stages.splice(i+1,0,c);showForm(i+1)}
 function keep(){if(!draft.name.trim())return alert('Bitte einen Namen eingeben');
 draft.stages.forEach(s=>['d','n','t','max'].forEach(k=>s[k]=num(s[k])));
@@ -107,20 +108,36 @@ if(draft.person){const p=run.people[run.cur];p.name=draft.name;p.res=draft.stage
 const i=db.tests.findIndex(t=>t.id==draft.id);i<0?db.tests.push(draft):db.tests[i]=draft;save();detail(draft.id)}
 
 const isSE=t=>t.cat==='se'||/basilisk/i.test(t.name);
-const fresh=t=>t.stages.map(s=>({...s,p:'',zeit:'',shots:[]}));
-function start(id){const t=find(id);if(run&&run.id===id)return sheet();if(run&&!confirm('Ein anderes Training ist noch offen. Soll es verworfen und dieses Training gestartet werden?'))return;if(isSE(t))return nav(4,()=>detail(id)),show(esc(t.name),'<p>Wie viele Personen schiessen?</p><div class="grid">'+[1,2,3,4].map(n=>`<button class="big" onclick="team(${id},${n})">${n}</button>`).join('')+'</div>');run={id,name:t.name,res:fresh(t)};save();sheet()}
-function team(id,n){const t=find(id);run={id,name:t.name,ppt:5,cur:0,people:Array.from({length:n},(_,i)=>({name:'Person '+(i+1),res:fresh(t),note:'',hits:''}))};run.res=run.people[0].res;save();sheet()}
+const HITS={a:'',c:'',d:'',st:'',miss:'',ns:'',proc:''};
+const fresh=t=>t.stages.map(s=>({...s,...HITS,p:'',zeit:'',shots:[]}));
+function start(id){const t=find(id);if(run&&run.id===id)return sheet();if(run&&!confirm('Ein anderes Training ist noch offen. Soll es verworfen und dieses Training gestartet werden?'))return;
+if(t.cat==='ipsc')return nav(4,()=>detail(id)),show(esc(t.name),'<p>Wie viele Schützen?</p><div class="grid">'+[1,2,3,4].map(n=>`<button class="big" onclick="team(${id},${n})">${n}</button>`).join('')+'</div>');if(isSE(t))return nav(4,()=>detail(id)),show(esc(t.name),'<p>Wie viele Personen schiessen?</p><div class="grid">'+[1,2,3,4].map(n=>`<button class="big" onclick="team(${id},${n})">${n}</button>`).join('')+'</div>');run={id,name:t.name,res:fresh(t)};save();sheet()}
+function team(id,n){const t=find(id);run={id,name:t.name,ipsc:t.cat==='ipsc',pen:{miss:10,ns:10,proc:10},ppt:5,cur:0,people:Array.from({length:n},(_,i)=>({pf:'Minor',name:'Person '+(i+1),res:fresh(t),note:'',hits:''}))};run.res=run.people[0].res;save();sheet()}
 function pick(i){run.cur=i;run.res=run.people[i].res;save();sheet()}
 const stats=(p,ppt)=>{const time=p.res.reduce((a,r)=>a+num(r.zeit),0),hits=num(p.hits);return{time,hits,pts:hits*ppt}};
 const hf=x=>x.time>0?(x.pts/x.time).toFixed(2):'–';
 function table(people,ppt){const rows=people.map(p=>({name:p.name,...stats(p,ppt)}));
 return '<table><tr><th>Name</th><th>Zeit s</th><th>Treffer</th><th>Punkte</th><th>Hitfaktor</th></tr>'+rows.map(x=>`<tr><td>${esc(x.name)}</td><td>${x.time.toFixed(2)}</td><td>${x.hits}</td><td>${x.pts}</td><td>${hf(x)}</td></tr>`).join('')+'</table>'}
-const blank=r=>({...r,p:'',zeit:'',shots:[]});
-function copyPerson(){if(run.people.length>=4)return alert('Maximal 4 Personen');const res=structuredClone(run.people[run.cur].res).map(blank);run.people.push({name:'Person '+(run.people.length+1),res,note:'',hits:''});pick(run.people.length-1);$('#pname').select()}
+const blank=r=>({...r,...HITS,p:'',zeit:'',shots:[]});
+function copyPerson(){if(run.people.length>=4)return alert('Maximal 4 Personen');const res=structuredClone(run.people[run.cur].res).map(blank);run.people.push({pf:run.people[run.cur].pf,name:'Person '+(run.people.length+1),res,note:'',hits:''});pick(run.people.length-1);$('#pname').select()}
 function editPerson(){const p=run.people[run.cur];draft={person:true,name:p.name,stages:structuredClone(p.res)};showForm()}
 function dropPerson(){if(run.people.length>1&&confirm('Diese Person entfernen?')){run.people.splice(run.cur,1);pick(0)}}
 function sum(){const e=$('#sum');if(e)e.innerHTML=table(run.people,run.ppt);save()}
-function sheet(){const P=run.people,p=P&&P[run.cur];nav(4,find(run.id)?()=>detail(run.id):home);if(P)run.res=p.res;
+// ---------- IPSC ----------
+const score=(r,pf,pen)=>Math.max(0,num(r.a)*5+num(r.c)*(pf==='Major'?4:3)+num(r.d)*(pf==='Major'?2:1)+num(r.st)*5-num(r.miss)*pen.miss-num(r.ns)*pen.ns-num(r.proc)*pen.proc);
+const factor=(pts,time)=>time>0?(pts/time).toFixed(4):'–';
+const stageLine=(r,pf,pen)=>`${score(r,pf,pen)} Punkte, Hitfaktor ${factor(score(r,pf,pen),num(r.zeit))}`;
+function ipscTable(people,pen){return '<table><tr><th>Name</th><th>Zeit s</th><th>Punkte</th><th>Hitfaktor</th></tr>'+people.map(p=>{const time=p.res.reduce((a,r)=>a+num(r.zeit),0),pts=p.res.reduce((a,r)=>a+score(r,p.pf,pen),0);return{name:p.name+' ('+p.pf+')',time,pts}}).sort((a,b)=>(b.pts/b.time||0)-(a.pts/a.time||0)).map(x=>`<tr><td>${esc(x.name)}</td><td>${x.time.toFixed(2)}</td><td>${x.pts}</td><td>${factor(x.pts,x.time)}</td></tr>`).join('')+'</table>'}
+function ipscCalc(){const p=run.people[run.cur];p.res.forEach((r,i)=>{const e=$('#sc'+i);if(e)e.textContent=stageLine(r,p.pf,run.pen)});$('#sum').innerHTML=ipscTable(run.people,run.pen);save()}
+function setIpsc(i,k,v){run.res[i][k]=v;ipscCalc()}
+function ipscSheet(){const P=run.people,p=P[run.cur];run.res=p.res;
+const inp=(i,r,k,l)=>`<label>${l}<input inputmode="decimal" value="${esc(r[k])}" oninput="setIpsc(${i},'${k}',this.value)"></label>`;
+show(esc(run.name),'<div class="grid">'+P.map((x,i)=>`<button class="${i===run.cur?'p':''}" onclick="pick(${i})">${esc(x.name)}</button>`).join('')+`</div><label>Name<input id="pname" value="${esc(p.name)}" oninput="run.people[run.cur].name=this.value;ipscCalc()"></label><label>Powerfaktor<select onchange="run.people[run.cur].pf=this.value;ipscCalc()">${['Minor','Major'].map(f=>`<option ${p.pf===f?'selected':''}>${f}</option>`).join('')}</select></label><button onclick="editPerson()">Durchgänge dieser Person bearbeiten</button><button onclick="copyPerson()">Person duplizieren</button>${P.length>1?'<button onclick="dropPerson()">Diese Person entfernen</button>':''}`
++p.res.map((r,i)=>`<div class="box"><b>Durchgang ${i+1}</b><br><small>${r.d||0} m, ${r.n||0} Schuss${desc(r)}</small><div class="row">${inp(i,r,'a','A (Alpha)')}${inp(i,r,'c','C (Charlie)')}${inp(i,r,'d','D (Delta)')}</div><div class="row">${inp(i,r,'st','Stahl / Fall')}${inp(i,r,'miss','Miss')}</div><div class="row">${inp(i,r,'ns','No-Shoot')}${inp(i,r,'proc','Verfahrensfehler')}</div>${inp(i,r,'zeit','Zeit (s)')}<button onclick="timer(${i})">Mit Timer schiessen</button><p id="sc${i}"><b>${stageLine(r,p.pf,run.pen)}</b></p></div>`).join('')
++`<details><summary>Punktabzüge einstellen</summary>${[['miss','Miss'],['ns','No-Shoot'],['proc','Verfahrensfehler']].map(([k,l])=>`<label>Abzug je ${l}<input inputmode="decimal" value="${run.pen[k]}" oninput="run.pen.${k}=num(this.value);ipscCalc()"></label>`).join('')}</details><label>Notizen<textarea rows="3" oninput="run.people[run.cur].note=this.value;save()">${esc(p.note)}</textarea></label><div id="sum">${ipscTable(P,run.pen)}</div><button class="p" onclick="finish()">Ergebnis speichern</button>`)}
+
+function sheet(){const P=run.people,p=P&&P[run.cur];nav(4,find(run.id)?()=>detail(run.id):home);
+if(run.ipsc)return ipscSheet();if(P)run.res=p.res;
 show(esc(run.name),(P?'<div class="grid">'+P.map((x,i)=>`<button class="${i===run.cur?'p':''}" onclick="pick(${i})">${esc(x.name)}</button>`).join('')+`</div><label>Name<input id="pname" value="${esc(p.name)}" oninput="run.people[run.cur].name=this.value;sum()"></label><button onclick="editPerson()">Durchgänge dieser Person bearbeiten</button><button onclick="copyPerson()">Person duplizieren (mit allen Durchgängen)</button>${P.length>1?'<button onclick="dropPerson()">Diese Person entfernen</button>':''}`:'')
 +run.res.map((r,i)=>`<div class="box"><b>${facts(r)}</b>${desc(r)}<div class="row">${P||r.noPts?'':`<label>Punkte<input inputmode="decimal" value="${esc(r.p)}" oninput="run.res[${i}].p=this.value;save()"></label>`}
 <label>Zeit (s)<input inputmode="decimal" value="${esc(r.zeit)}" oninput="run.res[${i}].zeit=this.value;${P?'sum()':'save()'}"></label></div>
@@ -129,13 +146,17 @@ ${r.shots.length?'<small>Schüsse: '+r.shots.map(x=>x.toFixed(2)).join(', ')+'</
 <label>Anzahl Treffer<input inputmode="numeric" value="${esc(p.hits)}" oninput="run.people[run.cur].hits=this.value;sum()"></label>
 <label>Punkte pro Treffer<input inputmode="decimal" value="${run.ppt}" oninput="run.ppt=num(this.value);sum()"></label><div id="sum">${table(P,run.ppt)}</div>`:'')
 +'<button class="p" onclick="finish()">Ergebnis speichern</button>')}
-function finish(){db.log.unshift({date:Date.now(),name:run.name,res:run.people?[]:run.res,people:run.people,ppt:run.ppt});run=null;save();history_()}
+function finish(){db.log.unshift({date:Date.now(),name:run.name,res:run.people?[]:run.res,people:run.people,ppt:run.ppt,ipsc:run.ipsc,pen:run.pen});run=null;save();history_()}
 
-function history_(){nav(1,home);show(esc(db.menu[4].name),db.log.map((e,i)=>{const r2=e.res.filter(r=>!r.noPts),sum=k=>r2.reduce((a,r)=>a+num(r[k]),0);
+let histFilter='';
+function history_(){nav(1,home);show(esc(db.menu[4].name),db.log.map((e,i)=>{if(histFilter&&e.name!==histFilter)return '';const r2=e.res.filter(r=>!r.noPts),sum=k=>r2.reduce((a,r)=>a+num(r[k]),0);
+if(e.ipsc)return `<div class="box"><b>${esc(e.name)}</b> (IPSC)<br><small>${new Date(e.date).toLocaleString('de-CH')}</small>${ipscTable(e.people,e.pen)}<details><summary>Details</summary>${e.people.map(p=>`<p><b>${esc(p.name)}</b><br>${p.res.map((r,j)=>`Durchgang ${j+1}: A ${num(r.a)}, C ${num(r.c)}, D ${num(r.d)}, Stahl ${num(r.st)}, Miss ${num(r.miss)}, NS ${num(r.ns)}, VF ${num(r.proc)}, ${num(r.zeit)} s, ${stageLine(r,p.pf,e.pen)}`).join('<br>')}<br>${esc(p.note)}</p>`).join('')}<button onclick="if(confirm('Eintrag löschen?')){db.log.splice(${i},1);save();history_()}">Eintrag löschen</button></details></div>`;
 if(e.people)return `<div class="box"><b>${esc(e.name)}</b><br><small>${new Date(e.date).toLocaleString('de-CH')}</small>${table(e.people,e.ppt)}<details><summary>Details</summary>${e.people.map(p=>`<p><b>${esc(p.name)}</b><br>${p.res.map((r,j)=>`Durchgang ${j+1}: ${esc(r.zeit)||'–'} s${r.shots.length?' (Schüsse: '+r.shots.map(x=>x.toFixed(2)).join(', ')+')':''}`).join('<br>')}<br>${esc(p.note)}</p>`).join('')}<button onclick="if(confirm('Eintrag löschen?')){db.log.splice(${i},1);save();history_()}">Eintrag löschen</button></details></div>`;
 return `<div class="box"><b>${esc(e.name)}</b><br><small>${new Date(e.date).toLocaleString('de-CH')}</small>${r2.length?`<br>${sum('p')} Punkte${sum('max')?' von '+sum('max'):''}`:''}
 <details><summary>Details</summary>${e.res.map(r=>`<p>${facts(r)}${desc(r)}<br>Erzielt: ${r.noPts?'':(esc(r.p)||'–')+' P, '}${esc(r.zeit)||'–'} s${r.shots.length?'<br><small>Schüsse: '+r.shots.map(x=>x.toFixed(2)).join(', ')+'</small>':''}</p>`).join('')}
 <button onclick="if(confirm('Eintrag löschen?')){db.log.splice(${i},1);save();history_()}">Eintrag löschen</button></details></div>`}).join('')||'<p>Noch keine Ergebnisse.</p>')
+if(histFilter&&!db.log.some(e=>e.name===histFilter)){histFilter='';return history_()}
+$('h2').insertAdjacentHTML('afterend',`<label>Test filtern<select onchange="histFilter=this.value;history_()"><option value="">Alle Tests</option>${[...new Set(db.log.map(e=>e.name))].sort().map(n=>`<option ${n===histFilter?'selected':''}>${esc(n)}</option>`).join('')}</select></label>`);
 app.insertAdjacentHTML('beforeend','<button onclick="backup()">Datensicherung herunterladen</button><label>Sicherung einlesen<input type="file" accept=".json" onchange="restore(this)"></label>')}
 function backup(){const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(db)],{type:'application/json'}));a.download='hittrack-sicherung.json';a.click()}
 async function restore(el){try{const d=JSON.parse(await el.files[0].text());if(!d.tests||!d.log)throw 0;if(confirm('Aktuelle Daten ersetzen?')){db=d;upgrade();save();history_()}}catch(e){alert('Keine gültige Sicherungsdatei')}}
@@ -143,7 +164,7 @@ async function restore(el){try{const d=JSON.parse(await el.files[0].text());if(!
 // ---------- Timer ----------
 let ac,stream,nodes=[],ticks=[],shots=[],stage=null,set={mode:'fixed',delay:3,thr:0.5,lock:120,n:0,par:0};
 function timer(i){nav(i==null?1:5,i==null?home:sheet);show('Timer','');stage=i??null;shots=[];
-if(stage!==null){const r=run.res[stage];set.n=r.n;set.par=r.noTime?0:r.t}
+if(stage!==null){const r=run.res[stage];set.n=run.ipsc?0:r.n;set.par=r.noTime?0:r.t}
 app.innerHTML=`<button onclick="${stage===null?'home()':'sheet()'}">‹ Zurück</button><div id="clock">0.00</div><div id="msg" style="text-align:center">Bereit${stage!==null&&run.people?': '+esc(run.people[run.cur].name):''}</div>
 <div class="row timer-actions"><button class="p timer-start" onclick="go()">Start</button><button class="timer-stop" onclick="stop();$('#msg').textContent='Gestoppt'">Stopp</button></div>
 <div class="row"><label>Startverzug<select onchange="set.mode=this.value">${[['off','Sofort'],['fixed','Fix'],['random','Zufällig']].map(([v,l])=>`<option value="${v}" ${set.mode==v?'selected':''}>${l}</option>`).join('')}</select></label><label>Startverzug in Sekunden<input inputmode="decimal" type="number" min="0" step="0.1" value="${set.delay}" oninput="set.delay=Math.max(0,num(this.value))"></label></div><small>Bei Zufällig wird eine zufällige Verzögerung zwischen 0 und dem eingestellten Wert verwendet.</small>
