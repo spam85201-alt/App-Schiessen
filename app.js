@@ -13,12 +13,19 @@ function upgrade(){
  db.tests.forEach(t=>{t.color??='#2a3c35'});
 }
 upgrade();
+// Farbthemen: Name, Hintergrund, Flächen, Schrift, Nebentext, Akzent
+const THEMES=[['Waldgrün','#22303a','#2a3c35','#f3efe2','#a9b8b0','#ff7a1a'],['Nachtblau','#111a2e','#1f2d4a','#eef2ff','#a7b4d0','#ffc400'],['Anthrazit','#161616','#2b2b2b','#f5f5f5','#b0b0b0','#ff5248'],['Sand (hell)','#f4efe2','#e4dac4','#231f17','#6a6150','#e8731a'],['Hoher Kontrast','#000000','#1c1c1c','#ffffff','#dddddd','#ffe600']];
+document.head.insertAdjacentHTML('beforeend','<style>.test-edit-wrap{display:flex;flex-direction:column}.test-edit-wrap>.big{flex:1;height:auto}.test-edit-wrap .test-item{height:auto}.resume,.info-btn{background:var(--card)}.resume-head,.resume-head span{color:var(--ink)}</style>');
+const theme=()=>THEMES[db.theme||0]||THEMES[0];
+function applyTheme(){['bg','card','ink','mute','sig'].forEach((k,i)=>document.documentElement.style.setProperty('--'+k,theme()[i+1]))}
+function setTheme(i){db.theme=i;applyTheme();save();editHome()}
+applyTheme();
 const save=()=>{db.run=run;try{localStorage.tt=JSON.stringify(db)}catch(e){alert('Speichern fehlgeschlagen')}};
 const find=id=>db.tests.find(t=>t.id==id);
 let run=db.run||null;
 document.addEventListener?.('visibilitychange',()=>run&&save());
 const ink=c=>{const n=parseInt(c.slice(1),16);return (n>>16)*.3+(n>>8&255)*.59+(n&255)*.11>140?'#111':'#fff'};
-const paint=c=>`style="background:${c};color:${ink(c)}"`;
+const paint=c=>c==='#2a3c35'?'':`style="background:${c};color:${ink(c)}"`;
 function show(title,html){stop();document.body.style.background='';app.innerHTML=(title?`<button onclick="home()">‹ Start</button><h2>${title}</h2>`:'')+html;scrollTo(0,0)}
 const acts=['list()','list(1)',"list(0,'se')","list(0,'drill')",'history_()','timer()'];
 let pageEdit=false,dragData=null;
@@ -36,8 +43,8 @@ function home(){
  show('',`<h1><img src="icon-192.png" alt="">HitTrack</h1>${active}${buttons}<button onclick="editHome()">Startseite bearbeiten</button>`);
 }
 function editHome(){
- const rows=db.homeOrder.map((idx,pos)=>`<div class="menu-edit-row"><div class="menu-edit-controls"><button onclick="moveHome(${pos},-1)" ${pos===0?'disabled':''}>↑</button><button onclick="moveHome(${pos},1)" ${pos===db.homeOrder.length-1?'disabled':''}>↓</button></div><div class="menu-edit-fields"><input aria-label="Buttonname" value="${esc(db.menu[idx].name)}" oninput="db.menu[${idx}].name=this.value;save()"><input aria-label="Buttonfarbe" type="color" value="${db.menu[idx].color}" oninput="db.menu[${idx}].color=this.value;save()"></div></div>`).join('');
- nav(1,home);show('Startseite bearbeiten',`<p>Reihenfolge, Namen und Farben der Hauptmenü-Buttons anpassen.</p>${rows}<button class="p" onclick="home()">Fertig</button>`);
+ const rows=db.homeOrder.map((idx,pos)=>`<div class="menu-edit-row"><div class="menu-edit-controls"><button onclick="moveHome(${pos},-1)" ${pos===0?'disabled':''}>↑</button><button onclick="moveHome(${pos},1)" ${pos===db.homeOrder.length-1?'disabled':''}>↓</button></div><div class="menu-edit-fields"><input aria-label="Buttonname" value="${esc(db.menu[idx].name)}" oninput="db.menu[${idx}].name=this.value;save()"><input aria-label="Buttonfarbe" type="color" value="${db.menu[idx].color==='#2a3c35'?theme()[2]:db.menu[idx].color}" oninput="db.menu[${idx}].color=this.value;save()"></div></div>`).join('');
+ nav(1,home);show('Startseite bearbeiten',`<p><b>Farbthema</b></p><div class="grid">${THEMES.map((t,i)=>`<button style="background:${t[2]};color:${t[3]};border:3px solid ${i===(db.theme||0)?t[5]:t[2]}" onclick="setTheme(${i})">${i===(db.theme||0)?'✓ ':''}${t[0]}</button>`).join('')}</div><p>Reihenfolge, Namen und Farben der Hauptmenü-Buttons anpassen.</p>${rows}<button class="p" onclick="home()">Fertig</button>`);
 }
 function moveHome(pos,dir){const next=pos+dir;if(next<0||next>=db.homeOrder.length)return;[db.homeOrder[pos],db.homeOrder[next]]=[db.homeOrder[next],db.homeOrder[pos]];save();editHome()}
 const back=c=>c==='se'?"list(0,'se')":c==='drill'?"list(0,'drill')":'list()';
@@ -48,8 +55,8 @@ function list(fav,cat='test',keepEdit=false){
  const title=fav?'Favoriten':esc(db.menu[menuIndex].name);
  const items=l.map(t=>`<div class="test-edit-wrap"><button class="big test-item" data-test-id="${t.id}" data-cat="${cat}" draggable="true" ${t.color?paint(t.color):''} onpointerdown="dragStart(event,${t.id},'${cat}')" onclick="detail(${t.id})">${t.fav?'★ ':''}${esc(t.name)} <small class="drag-hint">⠿</small></button>${pageEdit?`<button class="edit-inline" onclick="editLook(${t.id})">Name / Farbe bearbeiten</button>`:''}</div>`).join('');
  const seButton=!fav&&cat==='test'?`<div class="test-edit-wrap"><button class="big" ${paint(db.menu[2].color)} onclick="list(0,'se')">${esc(db.menu[2].name)}</button>${pageEdit?`<button class="edit-inline" onclick="editMenuButton(2)">Name / Farbe bearbeiten</button>`:''}</div>`:'';
- show(title,(cat==='se'?'<button onclick="list()">‹ '+esc(db.menu[0].name)+'</button>':'')+`<div style="min-height:calc(100vh - 290px)"><div class="page-edit-bar"><button onclick="togglePageEdit(${fav?1:0},'${cat}')">Seite bearbeiten</button></div><div class="grid">${seButton}${items}</div>`+(l.length?'':'<p>Noch leer.</p>')+(cat==='se'?`<label>Hintergrundfarbe<input type="color" value="${db.seBg}" oninput="db.seBg=this.value;save();document.body.style.background=this.value"></label>`:'')+'</div>'+(fav?'':`<button class="p" onclick="edit(0,'${cat}')">Neuen ${cat==='drill'?'Drill':cat==='se'?'Button':'Schiesstest'} erstellen</button>`));
- if(cat==='se')document.body.style.background=db.seBg;
+ show(title,(cat==='se'?'<button onclick="list()">‹ '+esc(db.menu[0].name)+'</button>':'')+`<div style="min-height:calc(100vh - 290px)"><div class="page-edit-bar"><button onclick="togglePageEdit(${fav?1:0},'${cat}')">Seite bearbeiten</button></div><div class="grid">${seButton}${items}</div>`+(l.length?'':'<p>Noch leer.</p>')+(cat==='se'?`<label>Hintergrundfarbe<input type="color" value="${db.seBg==='#22303a'?theme()[1]:db.seBg}" oninput="db.seBg=this.value;save();document.body.style.background=this.value"></label>`:'')+'</div>'+(fav?'':`<button class="p" onclick="edit(0,'${cat}')">Neuen ${cat==='drill'?'Drill':cat==='se'?'Button':'Schiesstest'} erstellen</button>`));
+ if(cat==='se')document.body.style.background=db.seBg==='#22303a'?'':db.seBg;
  if(pageEdit)$('.page-edit-bar button').textContent='Bearbeitung beenden';
 }
 function togglePageEdit(fav,cat){pageEdit=!pageEdit;list(fav,cat,true);if(pageEdit){const b=$('.page-edit-bar button');if(b)b.textContent='Bearbeitung beenden'}}
