@@ -22,29 +22,41 @@ const paint=c=>`style="background:${c};color:${ink(c)}"`;
 function show(title,html){stop();document.body.style.background='';app.innerHTML=(title?`<button onclick="home()">‹ Start</button><h2>${title}</h2>`:'')+html;scrollTo(0,0)}
 const acts=['list()','list(1)',"list(0,'se')","list(0,'drill')",'history_()','timer()'];
 let pageEdit=false,dragData=null;
+// Zurück-Taste des Handys: ein Verlaufseintrag pro Ebene
+let depth=0,parent=null,skip=false,lastList=()=>list();
+function nav(d,up){parent=up;if(skip)return;const cur=history.state?.d||0;if(d>cur)for(let i=cur+1;i<=d;i++)history.pushState({d:i},'');else if(d<cur){skip=true;history.go(d-cur)}depth=d}
+addEventListener('popstate',()=>{if(skip){skip=false;const cur=history.state?.d||0;if(depth>cur)for(let i=cur+1;i<=depth;i++)history.pushState({d:i},'');return}
+const modal=$('#echoInfoModal');if(modal){modal.remove();history.pushState({d:depth},'');return}
+if($('#editing')&&!confirm('Änderungen verwerfen?')){history.pushState({d:depth},'');return}
+if(parent)parent()});
 function home(){
- pageEdit=false;
+ pageEdit=false;nav(0,null);
  const active=run?`<div class="resume"><div class="resume-head"><b>OFFENES TRAINING</b><span>● Aktiv</span></div><h2>${esc(run.name)}</h2><p>Ein angefangener Durchlauf ist gespeichert.</p><button class="p resume-btn" onclick="sheet()">Training fortsetzen →</button><button class="resume-discard" onclick="if(confirm('Offenes Training wirklich verwerfen? Alle noch nicht gespeicherten Ergebnisse gehen verloren.')){run=null;save();home()}">Training verwerfen</button></div>`:'';
  const buttons=db.homeOrder.map(i=>`<button class="big" ${paint(db.menu[i].color)} onclick="${acts[i]}">${esc(db.menu[i].name)}</button>`).join('');
  show('',`<h1><img src="icon-192.png" alt="">HitTrack</h1>${active}${buttons}<button onclick="editHome()">Startseite bearbeiten</button>`);
 }
 function editHome(){
  const rows=db.homeOrder.map((idx,pos)=>`<div class="menu-edit-row"><div class="menu-edit-controls"><button onclick="moveHome(${pos},-1)" ${pos===0?'disabled':''}>↑</button><button onclick="moveHome(${pos},1)" ${pos===db.homeOrder.length-1?'disabled':''}>↓</button></div><div class="menu-edit-fields"><input aria-label="Buttonname" value="${esc(db.menu[idx].name)}" oninput="db.menu[${idx}].name=this.value;save()"><input aria-label="Buttonfarbe" type="color" value="${db.menu[idx].color}" oninput="db.menu[${idx}].color=this.value;save()"></div></div>`).join('');
- show('Startseite bearbeiten',`<p>Reihenfolge, Namen und Farben der Hauptmenü-Buttons anpassen.</p>${rows}<button class="p" onclick="home()">Fertig</button>`);
+ nav(1,home);show('Startseite bearbeiten',`<p>Reihenfolge, Namen und Farben der Hauptmenü-Buttons anpassen.</p>${rows}<button class="p" onclick="home()">Fertig</button>`);
 }
 function moveHome(pos,dir){const next=pos+dir;if(next<0||next>=db.homeOrder.length)return;[db.homeOrder[pos],db.homeOrder[next]]=[db.homeOrder[next],db.homeOrder[pos]];save();editHome()}
 const back=c=>c==='se'?"list(0,'se')":c==='drill'?"list(0,'drill')":'list()';
 function list(fav,cat='test',keepEdit=false){
  if(!keepEdit)pageEdit=false;
+ lastList=()=>list(fav,cat);lastFav=fav?1:0;lastCat=cat;nav(cat==='se'?2:1,cat==='se'?()=>list():home);
  const l=db.tests.filter(t=>fav?t.fav:(t.cat||'test')===cat),menuIndex=cat==='se'?2:cat==='drill'?3:0;
  const title=fav?'Favoriten':esc(db.menu[menuIndex].name);
- const items=l.map(t=>`<div class="test-edit-wrap"><button class="big test-item" data-test-id="${t.id}" data-cat="${cat}" draggable="true" ${t.color?paint(t.color):''} onpointerdown="dragStart(event,${t.id},'${cat}')" onclick="detail(${t.id})">${t.fav?'★ ':''}${esc(t.name)} <small class="drag-hint">⠿</small></button>${pageEdit?`<button class="edit-inline" onclick="edit(${t.id})">Name / Farbe bearbeiten</button>`:''}</div>`).join('');
+ const items=l.map(t=>`<div class="test-edit-wrap"><button class="big test-item" data-test-id="${t.id}" data-cat="${cat}" draggable="true" ${t.color?paint(t.color):''} onpointerdown="dragStart(event,${t.id},'${cat}')" onclick="detail(${t.id})">${t.fav?'★ ':''}${esc(t.name)} <small class="drag-hint">⠿</small></button>${pageEdit?`<button class="edit-inline" onclick="editLook(${t.id})">Name / Farbe bearbeiten</button>`:''}</div>`).join('');
  const seButton=!fav&&cat==='test'?`<div class="test-edit-wrap"><button class="big" ${paint(db.menu[2].color)} onclick="list(0,'se')">${esc(db.menu[2].name)}</button>${pageEdit?`<button class="edit-inline" onclick="editMenuButton(2)">Name / Farbe bearbeiten</button>`:''}</div>`:'';
- show(title,(cat==='se'?'<button onclick="list()">‹ '+esc(db.menu[0].name)+'</button>':'')+`<div class="page-edit-bar"><button onclick="togglePageEdit(${fav?1:0},'${cat}')">Seite bearbeiten</button></div><div class="grid">${seButton}${items}</div>`+(l.length?'':'<p>Noch leer.</p>')+(fav?'':`<button class="p" onclick="edit(0,'${cat}')">Neuen ${cat==='drill'?'Drill':cat==='se'?'Button':'Schiesstest'} erstellen</button>`)+(cat==='se'?`<label>Hintergrundfarbe<input type="color" value="${db.seBg}" oninput="db.seBg=this.value;save();document.body.style.background=this.value"></label>`:''));
+ show(title,(cat==='se'?'<button onclick="list()">‹ '+esc(db.menu[0].name)+'</button>':'')+`<div style="min-height:calc(100vh - 290px)"><div class="page-edit-bar"><button onclick="togglePageEdit(${fav?1:0},'${cat}')">Seite bearbeiten</button></div><div class="grid">${seButton}${items}</div>`+(l.length?'':'<p>Noch leer.</p>')+(cat==='se'?`<label>Hintergrundfarbe<input type="color" value="${db.seBg}" oninput="db.seBg=this.value;save();document.body.style.background=this.value"></label>`:'')+'</div>'+(fav?'':`<button class="p" onclick="edit(0,'${cat}')">Neuen ${cat==='drill'?'Drill':cat==='se'?'Button':'Schiesstest'} erstellen</button>`));
  if(cat==='se')document.body.style.background=db.seBg;
+ if(pageEdit)$('.page-edit-bar button').textContent='Bearbeitung beenden';
 }
 function togglePageEdit(fav,cat){pageEdit=!pageEdit;list(fav,cat,true);if(pageEdit){const b=$('.page-edit-bar button');if(b)b.textContent='Bearbeitung beenden'}}
-function editMenuButton(i){show('Button bearbeiten',`<label>Name<input id="menuName" value="${esc(db.menu[i].name)}"></label><label>Farbe<input id="menuColor" type="color" value="${db.menu[i].color}"></label><button class="p" onclick="db.menu[${i}].name=$('#menuName').value;db.menu[${i}].color=$('#menuColor').value;save();list()">Speichern</button>`)}
+function editMenuButton(i){nav(3,()=>list());show('Button bearbeiten',`<label>Name<input id="menuName" value="${esc(db.menu[i].name)}"></label><label>Farbe<input id="menuColor" type="color" value="${db.menu[i].color}"></label><button class="p" onclick="db.menu[${i}].name=$('#menuName').value;db.menu[${i}].color=$('#menuColor').value;save();list()">Speichern</button>`)}
+function editLook(id){const t=find(id),done=lastList,cat=t.cat||'test';nav(3,done);show('Button bearbeiten',`<label>Name<input id="lookName" value="${esc(t.name)}"></label><label>Farbe<input id="lookColor" type="color" value="${t.color||'#2a3c35'}"></label><button class="p" onclick="saveLook(${id})">Speichern</button>`)}
+function saveLook(id){const t=find(id),n=$('#lookName').value.trim();if(!n)return alert('Bitte einen Namen eingeben');t.name=n;t.color=$('#lookColor').value;save();lastList();togglePageEdit(lastFav,lastCat)}
+let lastFav=0,lastCat='test';
 function dragStart(e,id,cat){if(!pageEdit)return;dragData={id,cat};e.currentTarget.classList.add('dragging')}
 function reorderTo(id,cat){if(!dragData)return;if(dragData.cat!==cat||dragData.id===id){dragData=null;document.querySelectorAll('.dragging').forEach(x=>x.classList.remove('dragging'));return;}const from=db.tests.findIndex(t=>t.id===dragData.id),ordered=db.tests.filter(t=>(t.cat||'test')===cat),fromPos=ordered.findIndex(t=>t.id===dragData.id),toPos=ordered.findIndex(t=>t.id===id),item=db.tests.splice(from,1)[0],target=db.tests.findIndex(t=>t.id===id);if(target>=0)db.tests.splice(target+(fromPos<toPos?1:0),0,item);dragData=null;save();list(0,cat,true);if(pageEdit){const b=$('.page-edit-bar button');if(b)b.textContent='Bearbeitung beenden'}}
 document.addEventListener('pointerup',e=>{if(!dragData)return;const target=document.elementFromPoint(e.clientX,e.clientY)?.closest('.test-item');if(target)reorderTo(Number(target.dataset.testId),dragData.cat);else{document.querySelectorAll('.dragging').forEach(x=>x.classList.remove('dragging'));dragData=null}});
@@ -58,7 +70,7 @@ const extra=s=>[...(s.more||[]),s.moreOwn].filter(Boolean).join(', ');
 const join=(a,o)=>[...(a||[]),o].filter(Boolean).join(', ');
 const desc=s=>(join(s.zone,s.zoneOwn)?`<br>Zielzone: ${esc(join(s.zone,s.zoneOwn))}`:'')+(join(s.tcol,s.tcolOwn)?`<br>Zielfarbe: ${esc(join(s.tcol,s.tcolOwn))}`:'')+(pos(s)?`<br>Startposition: ${esc(pos(s))}`:'')+(extra(s)?`<br>Details: ${esc(extra(s))}`:'');
 
-function detail(id){const t=find(id),c=t.cat||'test';show(esc(t.name),`<button onclick="${back(c)}">‹ Zur Liste</button>`+t.stages.map((s,i)=>`<div class="box"><b>Durchgang ${i+1}</b><br>${facts(s)}${desc(s)}</div>`).join('')+
+function detail(id){const t=find(id),c=t.cat||'test';nav(3,lastList);show(esc(t.name),`<button onclick="lastList()">‹ Zur Liste</button>`+t.stages.map((s,i)=>`<div class="box"><b>Durchgang ${i+1}</b><br>${facts(s)}${desc(s)}</div>`).join('')+
 `<button class="p" onclick="start(${id})">Schiessen</button>
 <button onclick="find(${id}).fav=!find(${id}).fav;save();detail(${id})">${t.fav?'★ Aus Favoriten entfernen':'☆ Zu Favoriten'}</button>
 <button onclick="move(${id})">In der Liste nach oben</button><button onclick="edit(${id})">Bearbeiten</button><button onclick="del(${id})">Löschen</button>`)}
@@ -75,7 +87,7 @@ function mark(i,k){const e=$('#m'+k+i);if(e)e.textContent=chosen(i,k)?': '+chose
 const fold=(i,k,title,all)=>`<details><summary>${title}<small id="m${k}${i}">${chosen(i,k)?': '+esc(chosen(i,k)):''}</small></summary>${boxes(i,k,all)}<label>Eigene Angabe<input value="${esc(draft.stages[i][OWN[k]])}" oninput="draft.stages[${i}].${OWN[k]}=this.value;mark(${i},'${k}')"></label></details>`;
 const field=(i,k,label,mode='')=>`<label>${label}<input id="${k}${i}" ${mode} value="${esc(draft.stages[i][k])}" oninput="draft.stages[${i}].${k}=this.value"></label>`;
 const off=(i,flag,k,label)=>`<label class="chk"><input type="checkbox" ${draft.stages[i][flag]?'checked':''} onchange="draft.stages[${i}].${flag}=this.checked;$('#${k}${i}').disabled=this.checked">${label}</label>`;
-function showForm(to){const y=scrollY,again=!!$('#editing'),dec='inputmode="decimal"';show('Bearbeiten',`<label id="editing">Name<input value="${esc(draft.name)}" oninput="draft.name=this.value"></label><label>Farbe des Buttons<input type="color" value="${draft.color||'#2a3c35'}" oninput="draft.color=this.value"></label>`+
+function showForm(to){nav(draft.person?5:4,draft.person?sheet:find(draft.id)?()=>detail(draft.id):()=>list(0,draft.cat||'test'));const y=scrollY,again=!!$('#editing'),dec='inputmode="decimal"';show('Bearbeiten',`<label id="editing">Name<input value="${esc(draft.name)}" oninput="draft.name=this.value"></label><label>Farbe des Buttons<input type="color" value="${draft.color||'#2a3c35'}" oninput="draft.color=this.value"></label>`+
 draft.stages.map((s,i)=>`<div class="box" id="s${i}"><b>Durchgang ${i+1}</b>`+'<div class="row top"><div>'+field(i,'d','Distanz (m)',dec)+field(i,'n','Anzahl Schuss',dec).replace('<label>','</div><div><label>')+'</div></div><div class="row top"><div>'+field(i,'t','Zeit (s)',dec+(s.noTime?' disabled':''))+off(i,'noTime','t','ohne Zeitlimite')+'</div><div>'+field(i,'max','Max. Punkte',dec+(s.noPts?' disabled':''))+off(i,'noPts','max','ohne Punkte')+'</div></div>'+fold(i,'zone','Zielzone',ZONE)+fold(i,'tcol','Zielfarbe',COL)
 +fold(i,'start','Startposition',START)+fold(i,'more','Weitere Details',MORE)
 +`<button onclick="copyStage(${i})">Durchgang duplizieren</button><button onclick="draft.stages.splice(${i},1);showForm()">Durchgang entfernen</button></div>`).join('')+
@@ -89,7 +101,7 @@ const i=db.tests.findIndex(t=>t.id==draft.id);i<0?db.tests.push(draft):db.tests[
 
 const isSE=t=>t.cat==='se'||/basilisk/i.test(t.name);
 const fresh=t=>t.stages.map(s=>({...s,p:'',zeit:'',shots:[]}));
-function start(id){const t=find(id);if(run&&run.id===id)return sheet();if(run&&!confirm('Ein anderes Training ist noch offen. Soll es verworfen und dieses Training gestartet werden?'))return;if(isSE(t))return show(esc(t.name),'<p>Wie viele Personen schiessen?</p><div class="grid">'+[1,2,3,4].map(n=>`<button class="big" onclick="team(${id},${n})">${n}</button>`).join('')+'</div>');run={id,name:t.name,res:fresh(t)};save();sheet()}
+function start(id){const t=find(id);if(run&&run.id===id)return sheet();if(run&&!confirm('Ein anderes Training ist noch offen. Soll es verworfen und dieses Training gestartet werden?'))return;if(isSE(t))return nav(4,()=>detail(id)),show(esc(t.name),'<p>Wie viele Personen schiessen?</p><div class="grid">'+[1,2,3,4].map(n=>`<button class="big" onclick="team(${id},${n})">${n}</button>`).join('')+'</div>');run={id,name:t.name,res:fresh(t)};save();sheet()}
 function team(id,n){const t=find(id);run={id,name:t.name,ppt:5,cur:0,people:Array.from({length:n},(_,i)=>({name:'Person '+(i+1),res:fresh(t),note:'',hits:''}))};run.res=run.people[0].res;save();sheet()}
 function pick(i){run.cur=i;run.res=run.people[i].res;save();sheet()}
 const stats=(p,ppt)=>{const time=p.res.reduce((a,r)=>a+num(r.zeit),0),hits=num(p.hits);return{time,hits,pts:hits*ppt}};
@@ -101,7 +113,7 @@ function copyPerson(){if(run.people.length>=4)return alert('Maximal 4 Personen')
 function editPerson(){const p=run.people[run.cur];draft={person:true,name:p.name,stages:structuredClone(p.res)};showForm()}
 function dropPerson(){if(run.people.length>1&&confirm('Diese Person entfernen?')){run.people.splice(run.cur,1);pick(0)}}
 function sum(){const e=$('#sum');if(e)e.innerHTML=table(run.people,run.ppt);save()}
-function sheet(){const P=run.people,p=P&&P[run.cur];if(P)run.res=p.res;
+function sheet(){const P=run.people,p=P&&P[run.cur];nav(4,find(run.id)?()=>detail(run.id):home);if(P)run.res=p.res;
 show(esc(run.name),(P?'<div class="grid">'+P.map((x,i)=>`<button class="${i===run.cur?'p':''}" onclick="pick(${i})">${esc(x.name)}</button>`).join('')+`</div><label>Name<input id="pname" value="${esc(p.name)}" oninput="run.people[run.cur].name=this.value;sum()"></label><button onclick="editPerson()">Durchgänge dieser Person bearbeiten</button><button onclick="copyPerson()">Person duplizieren (mit allen Durchgängen)</button>${P.length>1?'<button onclick="dropPerson()">Diese Person entfernen</button>':''}`:'')
 +run.res.map((r,i)=>`<div class="box"><b>${facts(r)}</b>${desc(r)}<div class="row">${P||r.noPts?'':`<label>Punkte<input inputmode="decimal" value="${esc(r.p)}" oninput="run.res[${i}].p=this.value;save()"></label>`}
 <label>Zeit (s)<input inputmode="decimal" value="${esc(r.zeit)}" oninput="run.res[${i}].zeit=this.value;${P?'sum()':'save()'}"></label></div>
@@ -112,7 +124,7 @@ ${r.shots.length?'<small>Schüsse: '+r.shots.map(x=>x.toFixed(2)).join(', ')+'</
 +'<button class="p" onclick="finish()">Ergebnis speichern</button>')}
 function finish(){db.log.unshift({date:Date.now(),name:run.name,res:run.people?[]:run.res,people:run.people,ppt:run.ppt});run=null;save();history_()}
 
-function history_(){show(esc(db.menu[4].name),db.log.map((e,i)=>{const r2=e.res.filter(r=>!r.noPts),sum=k=>r2.reduce((a,r)=>a+num(r[k]),0);
+function history_(){nav(1,home);show(esc(db.menu[4].name),db.log.map((e,i)=>{const r2=e.res.filter(r=>!r.noPts),sum=k=>r2.reduce((a,r)=>a+num(r[k]),0);
 if(e.people)return `<div class="box"><b>${esc(e.name)}</b><br><small>${new Date(e.date).toLocaleString('de-CH')}</small>${table(e.people,e.ppt)}<details><summary>Details</summary>${e.people.map(p=>`<p><b>${esc(p.name)}</b><br>${p.res.map((r,j)=>`Durchgang ${j+1}: ${esc(r.zeit)||'–'} s${r.shots.length?' (Schüsse: '+r.shots.map(x=>x.toFixed(2)).join(', ')+')':''}`).join('<br>')}<br>${esc(p.note)}</p>`).join('')}<button onclick="if(confirm('Eintrag löschen?')){db.log.splice(${i},1);save();history_()}">Eintrag löschen</button></details></div>`;
 return `<div class="box"><b>${esc(e.name)}</b><br><small>${new Date(e.date).toLocaleString('de-CH')}</small>${r2.length?`<br>${sum('p')} Punkte${sum('max')?' von '+sum('max'):''}`:''}
 <details><summary>Details</summary>${e.res.map(r=>`<p>${facts(r)}${desc(r)}<br>Erzielt: ${r.noPts?'':(esc(r.p)||'–')+' P, '}${esc(r.zeit)||'–'} s${r.shots.length?'<br><small>Schüsse: '+r.shots.map(x=>x.toFixed(2)).join(', ')+'</small>':''}</p>`).join('')}
@@ -123,7 +135,7 @@ async function restore(el){try{const d=JSON.parse(await el.files[0].text());if(!
 
 // ---------- Timer ----------
 let ac,stream,nodes=[],ticks=[],shots=[],stage=null,set={mode:'fixed',delay:3,thr:0.5,lock:120,n:0,par:0};
-function timer(i){show('Timer','');stage=i??null;shots=[];
+function timer(i){nav(i==null?1:5,i==null?home:sheet);show('Timer','');stage=i??null;shots=[];
 if(stage!==null){const r=run.res[stage];set.n=r.n;set.par=r.noTime?0:r.t}
 app.innerHTML=`<button onclick="${stage===null?'home()':'sheet()'}">‹ Zurück</button><div id="clock">0.00</div><div id="msg" style="text-align:center">Bereit${stage!==null&&run.people?': '+esc(run.people[run.cur].name):''}</div>
 <div class="row timer-actions"><button class="p timer-start" onclick="go()">Start</button><button class="timer-stop" onclick="stop();$('#msg').textContent='Gestoppt'">Stopp</button></div>
