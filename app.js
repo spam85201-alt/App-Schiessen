@@ -26,9 +26,11 @@ upgrade();repair();
 function migrate(){db.tests.forEach(t=>t.stages.forEach(r=>{if(r.more?.includes('Supporthand'))r.more=r.more.map(x=>x==='Supporthand'?'Einhändig support Hand':x);if(r.more?.includes('Einhändig')){r.more=r.more.filter(x=>x!=='Einhändig');r.moreOwn=[r.moreOwn,'Einhändig'].filter(Boolean).join(', ')}if(r.files){t.files=[...(t.files||[]),...r.files];delete r.files}}))}
 migrate();
 // Farbthemen: Name, Hintergrund, Flächen, Schrift, Nebentext, Akzent
-const THEMES=[['Waldgrün','#22303a','#2a3c35','#f3efe2','#a9b8b0','#ff7a1a'],['Nachtblau','#111a2e','#1f2d4a','#eef2ff','#a7b4d0','#ffc400'],['Anthrazit','#161616','#2b2b2b','#f5f5f5','#b0b0b0','#ff5248'],['Sand (hell)','#f4efe2','#e4dac4','#231f17','#6a6150','#e8731a'],['Hoher Kontrast','#000000','#1c1c1c','#ffffff','#dddddd','#ffe600']];
+const THEMES=[['Waldgrün','#22303a','#2a3c35','#f3efe2','#a9b8b0','#ff7a1a'],['Nachtblau','#111a2e','#1f2d4a','#eef2ff','#a7b4d0','#ffc400'],['Anthrazit','#161616','#2b2b2b','#f5f5f5','#b0b0b0','#ff5248'],['Sand (hell)','#f4efe2','#e4dac4','#231f17','#6a6150','#e8731a'],['Hoher Kontrast','#000000','#1c1c1c','#ffffff','#dddddd','#ffe600'],['Bordeaux','#2a1016','#47202a','#fbeef0','#d3a9b1','#ff9f1c'],['Violett','#1b1330','#30244f','#f3eefc','#b9abd8','#c084fc'],['Petrol','#06262b','#0f3f46','#e8fbfb','#9cc9cb','#2dd4bf'],['Oliv','#26291a','#3b4028','#f2f0dc','#bfbd9c','#d9a521'],['Pink','#2b1022','#4a1f3c','#ffeef8','#e0aacb','#ff4fa3'],['Hellblau','#eaf4fb','#cfe4f3','#102433','#4a6477','#1e88e5'],['Weiss','#ffffff','#ececec','#151515','#555555','#ff7a1a']];
+const inkOn=c=>{const n=parseInt(c.slice(1),16);return (n>>16)*.3+(n>>8&255)*.59+(n&255)*.11>140?'#111111':'#ffffff'};
 document.head.insertAdjacentHTML('beforeend','<style>.test-edit-wrap{display:flex;flex-direction:column}.test-edit-wrap>.big{flex:1;height:auto}.test-edit-wrap .test-item{height:auto}.resume,.info-btn{background:var(--card)}.resume-head,.resume-head span{color:var(--ink)}</style>');
-const theme=()=>THEMES[db.theme||0]||THEMES[0];
+const theme=()=>{if(db.theme==='own'){const [b,c,a]=db.own;return['Eigenes',b,c,inkOn(b),inkOn(b),a]}return THEMES[db.theme||0]||THEMES[0]};
+function ownColor(i,v){db.own??=theme().filter((x,k)=>k===1||k===2||k===5);db.own[i]=v;db.theme='own';applyTheme();save()}
 function applyTheme(){['bg','card','ink','mute','sig'].forEach((k,i)=>document.documentElement.style.setProperty('--'+k,theme()[i+1]))}
 function setTheme(i){db.theme=i;applyTheme();save();editHome()}
 applyTheme();
@@ -49,19 +51,19 @@ const modal=$('#echoInfoModal');if(modal){modal.remove();history.pushState({d:de
 if(dialogClose){dialogClose(false);history.pushState({d:depth},'');return}
 if($('#editing')){history.pushState({d:depth},'');const up=parent;ask('Änderungen verwerfen?').then(ok=>{if(ok&&up)up()});return}
 if(parent)parent()});
-function home(){
+function home0(){
  pageEdit=false;nav(0,null);
  const active=run?`<div class="resume"><div class="resume-head"><b>OFFENES TRAINING</b><span>● Aktiv</span></div><h2>${esc(run.name)}</h2><p>Ein angefangener Durchlauf ist gespeichert.</p><button class="p resume-btn" onclick="sheet()">Training fortsetzen →</button><button class="resume-discard" onclick="ask('Offenes Training wirklich verwerfen? Alle noch nicht gespeicherten Ergebnisse gehen verloren.').then(ok=>{if(ok){run=null;save();home()}})">Training verwerfen</button></div>`:'';
  const buttons=db.homeOrder.map(i=>`<button class="big" ${paint(db.menu[i].color)} onclick="${acts[i]}">${esc(db.menu[i].name)}</button>`).join('');
  show('',`<h1><img src="icon-192.png" alt="">HitTrack</h1>${active}${buttons}<button onclick="editHome()">Startseite bearbeiten</button>`);
 }
-function editHome(){
+function editHome0(){
  const rows=db.homeOrder.map((idx,pos)=>`<div class="menu-edit-row"><div class="menu-edit-controls"><button onclick="moveHome(${pos},-1)" ${pos===0?'disabled':''}>↑</button><button onclick="moveHome(${pos},1)" ${pos===db.homeOrder.length-1?'disabled':''}>↓</button></div><div class="menu-edit-fields"><input aria-label="Buttonname" value="${esc(db.menu[idx].name)}" oninput="db.menu[${idx}].name=this.value;save()"><input aria-label="Buttonfarbe" type="color" value="${db.menu[idx].color==='#2a3c35'?theme()[2]:db.menu[idx].color}" oninput="db.menu[${idx}].color=this.value;save()"></div></div>`).join('');
  nav(1,home);show('Startseite bearbeiten',`<p><b>Farbthema</b></p><div class="grid">${THEMES.map((t,i)=>`<button style="background:${t[2]};color:${t[3]};border:3px solid ${i===(db.theme||0)?t[5]:t[2]}" onclick="setTheme(${i})">${i===(db.theme||0)?'✓ ':''}${t[0]}</button>`).join('')}</div><p>Reihenfolge, Namen und Farben der Hauptmenü-Buttons anpassen.</p>${rows}<button class="p" onclick="home()">Fertig</button>`);
 }
 function moveHome(pos,dir){const next=pos+dir;if(next<0||next>=db.homeOrder.length)return;[db.homeOrder[pos],db.homeOrder[next]]=[db.homeOrder[next],db.homeOrder[pos]];save();editHome()}
 const back=c=>c==='se'?"list(0,'se')":c==='drill'?"list(0,'drill')":'list()';
-function list(fav,cat='test',keepEdit=false){
+function list0(fav,cat='test',keepEdit=false){
  if(!keepEdit)pageEdit=false;
  lastList=()=>list(fav,cat);lastFav=fav?1:0;lastCat=cat;nav(cat==='se'?2:1,cat==='se'?()=>list():home);
  const l=db.tests.filter(t=>fav?t.fav:(t.cat||'test')===cat),menuIndex=cat==='se'?2:cat==='drill'?3:cat==='ipsc'?6:0;
@@ -99,7 +101,7 @@ const extra=s=>[...(s.more||[]),s.moreOwn].filter(Boolean).join(', ');
 const join=(a,o)=>[...(a||[]),o].filter(Boolean).join(', ');
 const desc=s=>(join(s.zone,s.zoneOwn)?`<br>Zielzone: ${esc(join(s.zone,s.zoneOwn))}`:'')+(join(s.tcol,s.tcolOwn)?`<br>Zielfarbe: ${esc(join(s.tcol,s.tcolOwn))}`:'')+(pos(s)?`<br>Startposition: ${esc(pos(s))}`:'')+(extra(s)?`<br>Details: ${esc(extra(s))}`:'')+clips(s);
 
-function detail(id){const t=find(id),c=t.cat||'test';nav(3,lastList);show(esc(t.name),`${info(t)}<button onclick="lastList()">‹ Zur Liste</button>`+t.stages.map((s,i)=>`<div class="box"><b>Durchgang ${i+1}</b><br>${facts(s)}${desc(s)}</div>`).join('')+
+function detail0(id){const t=find(id),c=t.cat||'test';nav(3,lastList);show(esc(t.name),`${info(t)}<button onclick="lastList()">‹ Zur Liste</button>`+t.stages.map((s,i)=>`<div class="box"><b>Durchgang ${i+1}</b><br>${facts(s)}${desc(s)}</div>`).join('')+
 `<button class="p" onclick="start(${id})">Schiessen</button>
 <button onclick="find(${id}).fav=!find(${id}).fav;save();detail(${id})">${t.fav?'★ Aus Favoriten entfernen':'☆ Zu Favoriten'}</button>
 <button onclick="move(${id})">In der Liste nach oben</button><button onclick="edit(${id})">Bearbeiten</button><button onclick="del(${id})">Löschen</button>`)}
@@ -133,10 +135,10 @@ const isSE=t=>t.cat==='se'||/basilisk/i.test(t.name);
 const HITS={a:'',c:'',hd:'',st:'',miss:'',ns:'',proc:''};
 const fresh=t=>t.stages.map(s=>({...s,...HITS,p:'',zeit:'',shots:[]}));
 async function start(id){const t=find(id);if(run&&run.id===id)return sheet();if(run&&!await ask('Ein anderes Training ist noch offen. Soll es verworfen und dieses Training gestartet werden?'))return;
-if(t.cat==='ipsc')return nav(4,()=>detail(id)),show(esc(t.name),'<p>Wie viele Schützen?</p><div class="grid">'+[1,2,3,4].map(n=>`<button class="big" onclick="team(${id},${n})">${n}</button>`).join('')+'</div>');if(isSE(t))return nav(4,()=>detail(id)),show(esc(t.name),'<p>Wie viele Personen schiessen?</p><div class="grid">'+[1,2,3,4].map(n=>`<button class="big" onclick="team(${id},${n})">${n}</button>`).join('')+'</div>');run={id,name:t.name,res:fresh(t)};save();sheet()}
-function team(id,n){const t=find(id);run={id,name:t.name,ipsc:t.cat==='ipsc',pen:{miss:10,ns:10,proc:10},ppt:5,cur:0,people:Array.from({length:n},(_,i)=>({pf:'Minor',name:'Person '+(i+1),res:fresh(t),note:'',hits:''}))};run.res=run.people[0].res;save();sheet()}
+if(t.cat==='ipsc')return nav(4,()=>detail(id)),show(esc(t.name),'<p>Wie viele Schützen?</p><div class="grid">'+[1,2,3,4].map(n=>`<button class="big" onclick="team(${id},${n})">${n}</button>`).join('')+'</div>');return nav(4,()=>detail(id)),show(esc(t.name),'<p>Wie viele Personen schiessen?</p><div class="grid">'+[1,2,3,4].map(n=>`<button class="big" onclick="team(${id},${n})">${n}</button>`).join('')+'</div>');}
+function team(id,n){const t=find(id),own=!isSE(t)&&t.cat!=='ipsc';if(own&&n===1){run={id,name:t.name,res:fresh(t)};save();return sheet()}run={stagePts:own,id,name:t.name,ipsc:t.cat==='ipsc',pen:{miss:10,ns:10,proc:10},ppt:own?null:5,cur:0,people:Array.from({length:n},(_,i)=>({pf:'Minor',name:'Person '+(i+1),res:fresh(t),note:'',hits:''}))};run.res=run.people[0].res;save();sheet()}
 function pick(i){run.cur=i;run.res=run.people[i].res;save();sheet()}
-const stats=(p,ppt)=>{const time=p.res.reduce((a,r)=>a+num(r.zeit),0),hits=num(p.hits);return{time,hits,pts:hits*ppt}};
+const stats=(p,ppt)=>{const time=p.res.reduce((a,r)=>a+num(r.zeit),0),hits=ppt===null?'–':num(p.hits);return{time,hits,pts:ppt===null?p.res.reduce((a,r)=>a+(r.noPts?0:num(r.p)),0):hits*ppt}};
 const hf=x=>x.time>0?(x.pts/x.time).toFixed(2):'–';
 function table(people,ppt){const rows=people.map(p=>({name:p.name,...stats(p,ppt)}));
 return '<table><tr><th>Name</th><th>Zeit s</th><th>Treffer</th><th>Punkte</th><th>Hitfaktor</th></tr>'+rows.map(x=>`<tr><td>${esc(x.name)}</td><td>${x.time.toFixed(2)}</td><td>${x.hits}</td><td>${x.pts}</td><td>${hf(x)}</td></tr>`).join('')+'</table>'}
@@ -158,23 +160,24 @@ show(esc(run.name),'<div class="grid">'+P.map((x,i)=>`<button class="${i===run.c
 +p.res.map((r,i)=>`<div class="box"><b>Durchgang ${i+1}</b><br><small>${r.d||0} m, ${r.n||0} Schuss${desc(r)}</small><div class="row">${inp(i,r,'a','A (Alpha)')}${inp(i,r,'c','C (Charlie)')}${inp(i,r,'hd','D (Delta)')}</div><div class="row">${inp(i,r,'st','Stahl / Fall')}${inp(i,r,'miss','Miss')}</div><div class="row">${inp(i,r,'ns','No-Shoot')}${inp(i,r,'proc','Verfahrensfehler')}</div>${inp(i,r,'zeit','Zeit (s)')}<button onclick="timer(${i})">Mit Timer schiessen</button><p id="sc${i}"><b>${stageLine(r,p.pf,run.pen)}</b></p></div>`).join('')
 +`<details><summary>Punktabzüge einstellen</summary>${[['miss','Miss'],['ns','No-Shoot'],['proc','Verfahrensfehler']].map(([k,l])=>`<label>Abzug je ${l}<input inputmode="decimal" value="${run.pen[k]}" oninput="run.pen.${k}=num(this.value);ipscCalc()"></label>`).join('')}</details><label>Notizen<textarea rows="3" oninput="run.people[run.cur].note=this.value;save()">${esc(p.note)}</textarea></label><div id="sum">${ipscTable(P,run.pen)}</div><button class="p" onclick="finish()">Ergebnis speichern</button>`)}
 
-function sheet(){const P=run.people,p=P&&P[run.cur];nav(4,find(run.id)?()=>detail(run.id):home);
+function sheet(){sheet0();if(run?.stagePts)app.querySelectorAll('label').forEach(l=>{if(/\.hits=|run\.ppt=/.test(l.innerHTML))l.remove()})}
+function sheet0(){const P=run.people,p=P&&P[run.cur];nav(4,find(run.id)?()=>detail(run.id):home);
 if(run.ipsc)return ipscSheet();if(P)run.res=p.res;
 show(esc(run.name),info(find(run.id)||{})+(P?'<div class="grid">'+P.map((x,i)=>`<button class="${i===run.cur?'p':''}" onclick="pick(${i})">${esc(x.name)}</button>`).join('')+`</div><label>Name<input id="pname" value="${esc(p.name)}" oninput="run.people[run.cur].name=this.value;sum()"></label><button onclick="editPerson()">Durchgänge dieser Person bearbeiten</button><button onclick="copyPerson()">Person duplizieren (mit allen Durchgängen)</button>${P.length>1?'<button onclick="dropPerson()">Diese Person entfernen</button>':''}`:'')
-+run.res.map((r,i)=>`<div class="box"><b>${facts(r)}</b>${desc(r)}<div class="row">${P||r.noPts?'':`<label>Punkte<input inputmode="decimal" value="${esc(r.p)}" oninput="run.res[${i}].p=this.value;save()"></label>`}
++run.res.map((r,i)=>`<div class="box"><b>${facts(r)}</b>${desc(r)}<div class="row">${(P&&!run.stagePts)||r.noPts?'':`<label>Punkte<input inputmode="decimal" value="${esc(r.p)}" oninput="run.res[${i}].p=this.value;save();if(run.people)sum()"></label>`}
 <label>Zeit (s)<input inputmode="decimal" value="${esc(r.zeit)}" oninput="run.res[${i}].zeit=this.value;${P?'sum()':'save()'}"></label></div>
 <small>${shotText(r)}</small><button onclick="timer(${i})">Mit Timer schiessen</button></div>`).join('')
 +(P?`<label>Notizen zu dieser Person<textarea rows="3" oninput="run.people[run.cur].note=this.value;save()">${esc(p.note)}</textarea></label>
 <label>Anzahl Treffer<input inputmode="numeric" value="${esc(p.hits)}" oninput="run.people[run.cur].hits=this.value;sum()"></label>
 <label>Punkte pro Treffer<input inputmode="decimal" value="${run.ppt}" oninput="run.ppt=num(this.value);sum()"></label><div id="sum">${table(P,run.ppt)}</div>`:'')
 +'<button class="p" onclick="finish()">Ergebnis speichern</button>')}
-function finish(){db.log.unshift({date:Date.now(),name:run.name,res:run.people?[]:run.res,people:run.people,ppt:run.ppt,ipsc:run.ipsc,pen:run.pen});run=null;save();history_()}
+function finish0(){db.log.unshift({date:Date.now(),name:run.name,res:run.people?[]:run.res,people:run.people,ppt:run.ppt,ipsc:run.ipsc,pen:run.pen});run=null;save();history_()}
 
 let histFilter='',histSort='new';
 const CUP='<span style="float:right">🏆</span>';
 const units=e=>e.people||[{res:e.res}];
 function total(e,u){const times=u.res.map(r=>num(r.zeit)),done=u.res.every(r=>num(r.zeit)>0&&!(r.shots?.length&&!e.ipsc&&num(r.n)&&r.shots.length<num(r.n)));
-const time=done?times.reduce((a,b)=>a+b,0):0,pts=e.ipsc?u.res.reduce((a,r)=>a+score(r,u.pf,e.pen),0):e.people?num(u.hits)*e.ppt:u.res.reduce((a,r)=>a+(r.noPts?0:num(r.p)),0);return{time,pts,hf:time?pts/time:0}}
+const time=done?times.reduce((a,b)=>a+b,0):0,pts=e.ipsc?u.res.reduce((a,r)=>a+score(r,u.pf,e.pen),0):e.people&&e.ppt!==null?num(u.hits)*e.ppt:u.res.reduce((a,r)=>a+(r.noPts?0:num(r.p)),0);return{time,pts,hf:time?pts/time:0}}
 const value=(x,m)=>m==='time'?(x.time?-x.time:null):x[m]||null;
 const bestOf=(e,m)=>Math.max(...units(e).map(u=>value(total(e,u),m)??-Infinity));
 const autoMetric=name=>{const all=db.log.filter(e=>e.name===name).flatMap(e=>units(e).map(u=>total(e,u)));return all.some(x=>x.hf)?'hf':all.some(x=>x.time)?'time':'pts'};
@@ -182,7 +185,7 @@ function stageValue(e,u,r){const time=num(r.zeit),pts=e.ipsc?score(r,u.pf,e.pen)
 function records(){const best={};db.log.forEach(e=>units(e).forEach(u=>u.res.forEach((r,j)=>{const v=stageValue(e,u,r);if(!v)return;const k=[e.name,j,v[0]].join('|'),b=best[k]??={max:-Infinity,count:0};b.count++;b.max=Math.max(b.max,v[1])})));return best}
 function stageCup(best,e,u,r,j){const v=stageValue(e,u,r),b=v&&best[[e.name,j,v[0]].join('|')];return b&&b.count>1&&v[1]===b.max?CUP:''}
 function entryCup(e){const m=histSort==='new'?autoMetric(e.name):histSort,all=db.log.filter(x=>x.name===e.name).flatMap(x=>units(x).map(u=>value(total(x,u),m))).filter(v=>v!=null);return all.length>(histSort==='new'?1:0)&&bestOf(e,m)===Math.max(...all)?CUP:''}
-function history_(){nav(1,home);show(esc(db.menu[4].name),db.log.map((e,i)=>i).sort((a,b)=>{if(histSort==='new')return a-b;const x=db.log[a],y=db.log[b];return !!entryCup(y)-!!entryCup(x)||x.name.localeCompare(y.name)||(bestOf(y,histSort)>bestOf(x,histSort)?1:bestOf(y,histSort)<bestOf(x,histSort)?-1:0)}).map(i=>{const e=db.log[i],best=records();if(histFilter&&e.name!==histFilter)return '';const r2=e.res.filter(r=>!r.noPts&&(String(r.p??'').trim()||num(r.max))),sum=k=>r2.reduce((a,r)=>a+num(r[k]),0);
+function history_0(){nav(1,home);show(esc(db.menu[4].name),db.log.map((e,i)=>i).sort((a,b)=>{if(histSort==='new')return a-b;const x=db.log[a],y=db.log[b];return !!entryCup(y)-!!entryCup(x)||x.name.localeCompare(y.name)||(bestOf(y,histSort)>bestOf(x,histSort)?1:bestOf(y,histSort)<bestOf(x,histSort)?-1:0)}).map(i=>{const e=db.log[i],best=records();if(histFilter&&e.name!==histFilter)return '';const r2=e.res.filter(r=>!r.noPts&&(String(r.p??'').trim()||num(r.max))),sum=k=>r2.reduce((a,r)=>a+num(r[k]),0);
 if(e.ipsc)return `<div class="box"><b>${esc(e.name)}${entryCup(e)}</b> (IPSC)<br><small>${new Date(e.date).toLocaleString('de-CH')}</small>${ipscTable(e.people,e.pen)}<details><summary>Details</summary>${e.people.map(p=>`<p><b>${esc(p.name)}</b><br>${p.res.map((r,j)=>`${stageCup(best,e,p,r,j)}Durchgang ${j+1}: ${num(r.d)} m, A ${num(r.a)}, C ${num(r.c)}, D ${num(r.hd)}, Stahl ${num(r.st)}, Miss ${num(r.miss)}, NS ${num(r.ns)}, VF ${num(r.proc)}, ${num(r.zeit)} s, ${stageLine(r,p.pf,e.pen)}${clips(r)}`).join('<br>')}<br>${esc(p.note)}</p>`).join('')}<button onclick="ask('Eintrag löschen?').then(ok=>{if(ok){db.log.splice(${i},1);save();history_()}})">Eintrag löschen</button></details></div>`;
 if(e.people)return `<div class="box"><b>${esc(e.name)}${entryCup(e)}</b><br><small>${new Date(e.date).toLocaleString('de-CH')}</small>${table(e.people,e.ppt)}<details><summary>Details</summary>${e.people.map(p=>`<p><b>${esc(p.name)}</b><br>${p.res.map((r,j)=>`${stageCup(best,e,p,r,j)}Durchgang ${j+1}: ${num(r.d)} m${shotText(r)}${clips(r)}`).join('<br>')}<br>${esc(p.note)}</p>`).join('')}<button onclick="ask('Eintrag löschen?').then(ok=>{if(ok){db.log.splice(${i},1);save();history_()}})">Eintrag löschen</button></details></div>`;
 return `<div class="box"><b>${esc(e.name)}${entryCup(e)}</b><br><small>${new Date(e.date).toLocaleString('de-CH')}</small>${r2.length?`<br>${sum('p')} Punkte${sum('max')?' von '+sum('max'):''}`:''}
@@ -195,20 +198,20 @@ app.insertAdjacentHTML('beforeend','<button onclick="backup()">Datensicherung he
 const asUrl=b=>new Promise(ok=>{const r=new FileReader();r.onload=()=>ok(r.result);r.readAsDataURL(b)});
 async function getFiles(){const out={};try{const keys=await idb('readonly',o=>o.getAllKeys());for(const k of keys)out[k]=await asUrl(await idb('readonly',o=>o.get(k)))}catch(e){alert('Anhänge konnten nicht mitgesichert werden')}return out}
 async function putFiles(files){for(const [k,u] of Object.entries(files||{})){const b=await(await fetch(u)).blob();await idb('readwrite',o=>o.put(b,k))}}
-async function backup(){const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify({...db,files:await getFiles()})],{type:'application/json'}));a.download='hittrack-sicherung.json';a.click()}
+async function backup(){db.lastBackup=Date.now();save();const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify({...db,files:await getFiles()})],{type:'application/json'}));a.download='hittrack-sicherung.json';a.click()}
 async function restore(el){try{const d=JSON.parse(await el.files[0].text());if(!d.tests||!d.log)throw 0;if(await ask('Aktuelle Daten ersetzen?')){await putFiles(d.files);delete d.files;db=d;upgrade();repair();migrate();save();history_()}}catch(e){alert('Keine gültige Sicherungsdatei')}}
 
 // ---------- Timer ----------
-let ac,stream,nodes=[],ticks=[],shots=[],stage=null,set={mode:'fixed',delay:3,thr:0.9,min:35,lock:120,n:0,par:0};
+let ac,stream,nodes=[],ticks=[],shots=[],stage=null,set={mode:'fixed',delay:3,reps:1,pause:5,thr:0.9,min:35,lock:120,n:0,par:0};
 Object.assign(set,db.timerSet||{});
 let power=[];
-function keepSet(){db.timerSet={mode:set.mode,delay:set.delay,thr:set.thr,min:set.min,lock:set.lock};save()}
+function keepSet(){db.timerSet={reps:set.reps,pause:set.pause,mode:set.mode,delay:set.delay,thr:set.thr,min:set.min,lock:set.lock};save()}
 // Ein Knall bleibt länger laut als ein Klicken: nach dem Auslösen 40 ms lang die mittlere Lautstärke messen
 function detector(sr,onShot,onIgnore){let c=null,last=-9;return(x,t,z)=>{const a=Math.abs(x);
 if(!c){if(a<set.thr||t-last<=set.lock/1000)return;c={t,z,sum:0,n:0}}
 c.sum+=x*x;if(++c.n<sr*.04)return;const k=Math.round(Math.sqrt(c.sum/c.n)*100);
 if(k>=set.min){last=c.t;onShot(c.z,k)}else onIgnore(c.z,k);c=null}}
-function timer(i){nav(i==null?1:5,i==null?home:sheet);show('Timer','');stage=i??null;shots=[];
+function timer0(i){nav(i==null?1:5,i==null?home:sheet);show('Timer','');stage=i??null;shots=[];
 if(stage!==null){const r=run.res[stage];set.n=run.ipsc?0:r.n;set.par=r.noTime?0:r.t}
 app.innerHTML=`<button onclick="${stage===null?'home()':'sheet()'}">‹ Zurück</button><div id="clock">0.00</div><div id="msg" style="text-align:center">Bereit${stage!==null&&run.people?': '+esc(run.people[run.cur].name):''}</div>
 <div class="row timer-actions"><button class="p timer-start" onclick="go()">Start</button><button class="timer-stop" onclick="stop();$('#msg').textContent='Gestoppt'">Stopp</button></div>
@@ -227,21 +230,27 @@ try{ac=new (window.AudioContext||window.webkitAudioContext)();await ac.resume();
 stream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:false,noiseSuppression:false,autoGainControl:false}})}
 catch(e){stop();$('#msg').textContent='Kein Mikrofonzugriff. Bitte in den Browser-Einstellungen erlauben.';return}
 navigator.wakeLock?.request('screen').catch(()=>{});
-const delay=set.mode==='off'?0:set.mode==='random'?Math.random()*set.delay:set.delay;
-const t0=ac.currentTime+delay+0.1;let ref=null,feed=null;
+let t0=Infinity,ref=null,feed=null,on=false;const results=[];
 const src=ac.createMediaStreamSource(stream),p=ac.createScriptProcessor(1024,1,1);
 p.onaudioprocess=e=>{const d=e.inputBuffer.getChannelData(0),sr=ac.sampleRate,begin=e.playbackTime-d.length/sr;let peak=0;
 for(let i=0;i<d.length;i++){const a=Math.abs(d[i]),t=begin+i/sr;if(a>peak)peak=a;
-if(t<t0)continue;
+if(!on||t<t0)continue;
 // Startton im Mikrofon als Nullpunkt: gleicht die Verzögerung des Handys aus
 if(ref===null&&t<t0+.3){if(a>.08)ref=t;continue}
 const z=t-(ref??t0);
 if(z>.32)(feed??=detector(sr,hit,skipped))(d[i],t,z)}
 const m=$('#lvl');if(m)m.value=peak};
 src.connect(p);p.connect(ac.destination);nodes.push(src,p);
-beep(t0,1800);if(set.par)beep(t0+set.par,900);
-$('#msg').textContent=delay?'Achtung ...':'Los!';
-ticks.push(setTimeout(()=>$('#msg').textContent='Los!',delay*1000+100))}
+const reps=Math.max(1,Math.min(50,Math.round(set.reps)||1));
+const later=(f,sec)=>ticks.push(setTimeout(f,sec*1000));
+function round(k){const delay=set.mode==='off'?0:set.mode==='random'?Math.random()*set.delay:set.delay,label=reps>1?`Durchlauf ${k} von ${reps}: `:'';
+shots=[];power=[];ref=null;feed=null;on=true;$('#out').innerHTML='';$('#clock').textContent='0.00';
+t0=ac.currentTime+delay+0.1;beep(t0,1800);if(set.par)beep(t0+set.par,900);
+$('#msg').textContent=label+(delay?'Achtung ...':'Los!');later(()=>$('#msg').textContent=label+'Los!',delay+.1);
+if(reps>1)later(()=>{on=false;results.push(shots.length?`${k}: ${shots.length} Schuss, erster ${shots[0].toFixed(2)} s, gesamt ${shots.at(-1).toFixed(2)} s`:`${k}: kein Schuss`);
+$('#reps').innerHTML=results.map(x=>`<p>${x}</p>`).join('');
+if(k<reps){$('#msg').textContent=`Pause vor Durchlauf ${k+1}`;later(()=>round(k+1),set.pause)}else $('#msg').textContent='Fertig'},delay+.1+(set.par?set.par+1:5))}
+$('#reps').innerHTML='';round(1)}
 
 function skipped(){} // Ignorierte Geräusche werden nicht angezeigt
 function hit(z,k){if(set.n&&shots.length>=set.n)return;shots.push(z);power.push(k);$('#clock').textContent=z.toFixed(2);
@@ -250,4 +259,47 @@ $('#out').innerHTML='<table><tr><th>Schuss</th><th>Zeit</th><th>Split</th><th>St
 function take(){const r=run.res[stage];r.shots=shots.slice();r.zeit=shots.at(-1).toFixed(2);save();sheet()}
 
 if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js');
+
+// ---------- Erweiterungen ----------
+db.lastBackup??=Date.now();db.profiles??=[{name:'Keller',thr:.9,min:35,lock:120},{name:'Aussenschiessplatz',thr:.85,min:30,lock:120},{name:'Trockentraining',thr:.2,min:0,lock:120}];save();
+
+// Sicherungs-Erinnerung
+function home(){home0();if((db.log.length||db.tests.length>1)&&Date.now()-db.lastBackup>30*864e5)app.insertAdjacentHTML('beforeend','<div class="box">Deine letzte Datensicherung ist über 30 Tage her.<button class="p" onclick="backup().then(home)">Jetzt sichern</button><button onclick="db.lastBackup=Date.now()-23*864e5;save();home()">In 7 Tagen erinnern</button></div>')}
+
+// Tests teilen und importieren
+async function shareTest(id){const t=find(id),files={};for(const f of t.files||[]){const b=await idb('readonly',o=>o.get(f.key)).catch(()=>null);if(b)files[f.key]=await asUrl(b)}
+const name=t.name.replace(/[^\wäöüÄÖÜ-]+/g,'_')+'.hittrack.txt',file=new File([JSON.stringify({hittrackTest:1,test:t,files})],name,{type:'text/plain'});
+if(navigator.canShare?.({files:[file]}))try{return await navigator.share({files:[file],title:t.name})}catch(e){if(e.name==='AbortError')return}
+const a=document.createElement('a');a.href=URL.createObjectURL(file);a.download=name;a.click()}
+async function importTest(el){try{const d=JSON.parse(await el.files[0].text()),t=d.test;if(!d.hittrackTest||!Array.isArray(t.stages))throw 0;
+const str=v=>String(v??''),arr=v=>Array.isArray(v)?v.map(str):[],files=[];
+for(const f of t.files||[]){const u=str(d.files?.[f.key]);if(!u.startsWith('data:'))continue;const key=Date.now()+'-'+Math.random().toString(36).slice(2,7),blob=await(await fetch(u)).blob();await idb('readwrite',o=>o.put(blob,key));files.push({key,name:str(f.name)})}
+const cat=['drill','ipsc','se'].includes(t.cat)?t.cat:'test';
+db.tests.push({id:Date.now(),name:str(t.name)||'Import',cat,fav:false,color:/^#[0-9a-f]{6}$/i.test(t.color)?t.color:'#2a3c35',notes:str(t.notes),files,
+stages:t.stages.map(x=>({...stageNew(),d:num(x.d),n:num(x.n),t:num(x.t),max:num(x.max),noTime:!!x.noTime,noPts:!!x.noPts,start:arr(x.start),more:arr(x.more),zone:arr(x.zone),tcol:arr(x.tcol),info:str(x.info),moreOwn:str(x.moreOwn),zoneOwn:str(x.zoneOwn),tcolOwn:str(x.tcolOwn)}))});save();list(0,cat)}catch(e){alert('Keine gültige Test-Datei')}}
+function list(fav,cat='test',keep=false){list0(fav,cat,keep);const b=app.lastElementChild;if(!fav&&b?.matches('button.p'))b.insertAdjacentHTML('beforebegin','<label>Test importieren<input type="file" accept=".txt,.json" onchange="importTest(this)"></label>')}
+function detail(id){detail0(id);app.insertAdjacentHTML('beforeend',`<button onclick="shareTest(${id})">Test teilen</button>`)}
+
+// Timer: Profile und Wiederholmodus
+function useProfile(i){const p=db.profiles[i];if(!p)return;Object.assign(set,{thr:p.thr,min:p.min,lock:p.lock,profile:i});keepSet();timer(stage??undefined)}
+function saveProfile(){const p=db.profiles[set.profile];if(!p)return alert('Bitte zuerst ein Profil wählen');Object.assign(p,{thr:set.thr,min:set.min,lock:set.lock});save();alert('Gespeichert in '+p.name)}
+function timer(i){timer0(i);$('.timer-actions').insertAdjacentHTML('afterend',`<div id="reps"></div><label>Timer-Profil<select onchange="useProfile(this.value)"><option value="">Profil wählen</option>${db.profiles.map((p,k)=>`<option value="${k}" ${k==set.profile?'selected':''}>${esc(p.name)}</option>`).join('')}</select></label><button onclick="saveProfile()">Aktuelle Werte im Profil speichern</button><div class="row"><label>Wiederholungen<input inputmode="numeric" value="${set.reps}" oninput="set.reps=num(this.value);keepSet()"></label><label>Pause (s)<input inputmode="decimal" value="${set.pause}" oninput="set.pause=Math.max(1,num(this.value));keepSet()"></label></div>`)}
+
+// Persönliche Bestmarke
+function party(){const d=document.createElement('div');d.style.cssText='position:fixed;inset:0;z-index:90;overflow:hidden;display:flex;align-items:center;justify-content:center';
+d.innerHTML='<style>@keyframes fall{to{transform:translateY(115vh) rotate(540deg)}}</style>'+Array.from({length:40},()=>`<span style="position:absolute;top:-8vh;left:${Math.random()*95}%;font-size:26px;animation:fall ${2+Math.random()*2}s ${Math.random()}s linear forwards">${['🎉','🎯','⭐','🏆'][Math.random()*4|0]}</span>`).join('')+'<div class="box" style="font-size:26px;text-align:center;position:relative">🏆<br><b>Neue Bestmarke!</b></div>';
+d.onclick=()=>d.remove();document.body.appendChild(d);setTimeout(()=>d.remove(),4500)}
+function finish(){finish0();const e=db.log[0],m=autoMetric(e.name),old=db.log.slice(1).filter(x=>x.name===e.name).map(x=>bestOf(x,m)).filter(Number.isFinite);if(old.length&&bestOf(e,m)>Math.max(...old))party()}
+
+// Fortschrittsdiagramm
+function chart(){const m=histSort==='new'?autoMetric(histFilter):histSort,series={};
+db.log.filter(e=>e.name===histFilter).reverse().forEach(e=>units(e).forEach(u=>{const v=total(e,u)[m];if(v)(series[u.name||'Ich']??=[]).push({date:e.date,v})}));
+const all=Object.values(series).flat();if(all.length<2)return '<p>Für das Diagramm braucht es mindestens zwei Ergebnisse mit Wert.</p>';
+const lo=Math.min(...all.map(x=>x.v)),hi=Math.max(...all.map(x=>x.v)),times=[...new Set(all.map(x=>x.date))].sort((a,b)=>a-b),X=d=>times.length<2?170:45+times.indexOf(d)*270/(times.length-1),Y=v=>hi===lo?80:140-(v-lo)/(hi-lo)*120,colors=['var(--sig)','#4cc9f0','#80ed99','#f72585','#ffd60a'];
+const day=d=>new Date(d).toLocaleDateString('de-CH');
+return `<div class="box"><b>${{time:'Zeit in s (tiefer ist besser)',pts:'Punkte',hf:'Hitfaktor'}[m]}</b><svg viewBox="0 0 330 175" style="width:100%" fill="currentColor" font-size="11"><text x="0" y="24">${+hi.toFixed(2)}</text><text x="0" y="144">${+lo.toFixed(2)}</text><text x="45" y="170">${day(times[0])}</text><text x="315" y="170" text-anchor="end">${day(times.at(-1))}</text>${Object.values(series).map((l,k)=>`<polyline fill="none" style="stroke:${colors[k%5]}" stroke-width="2.5" points="${l.map(x=>X(x.date)+','+Y(x.v)).join(' ')}"/>${l.map(x=>`<circle cx="${X(x.date)}" cy="${Y(x.v)}" r="4" style="fill:${colors[k%5]}"/>`).join('')}`).join('')}</svg><small>${Object.keys(series).map((n,k)=>`<span style="color:${colors[k%5]}">● </span>${esc(n)}`).join(' &nbsp; ')}</small></div>`}
+function history_(){history_0();if($('#chart'))return;const html=`<div id="chart">${histFilter?chart():'<p><small>Wähle unter «Test filtern» einen Test, um dein Fortschrittsdiagramm zu sehen.</small></p>'}</div>`,first=app.querySelector('.box');first?first.insertAdjacentHTML('beforebegin',html):app.insertAdjacentHTML('beforeend',html)}
+
+// Eigenes Farbthema
+function editHome(){editHome0();const c=db.own||[theme()[1],theme()[2],theme()[5]];app.querySelector('.grid').insertAdjacentHTML('afterend',`<details ${db.theme==='own'?'open':''}><summary>Eigene Farben</summary>${['Hintergrund','Buttons und Felder','Akzent'].map((l,i)=>`<label>${l}<input type="color" value="${c[i]}" oninput="ownColor(${i},this.value)"></label>`).join('')}</details>`)}
 home();
