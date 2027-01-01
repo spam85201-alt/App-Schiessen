@@ -201,7 +201,7 @@ async function restore(el){try{const d=JSON.parse(await el.files[0].text());if(!
 // ---------- Timer ----------
 let ac,stream,nodes=[],ticks=[],shots=[],stage=null,set={mode:'fixed',delay:3,thr:0.9,min:35,lock:120,n:0,par:0};
 Object.assign(set,db.timerSet||{});
-let power=[],ignored=[];
+let power=[];
 function keepSet(){db.timerSet={mode:set.mode,delay:set.delay,thr:set.thr,min:set.min,lock:set.lock};save()}
 // Ein Knall bleibt länger laut als ein Klicken: nach dem Auslösen 40 ms lang die mittlere Lautstärke messen
 function detector(sr,onShot,onIgnore){let c=null,last=-9;return(x,t,z)=>{const a=Math.abs(x);
@@ -216,13 +216,13 @@ app.innerHTML=`<button onclick="${stage===null?'home()':'sheet()'}">‹ Zurück<
 <div class="row"><label>Schusszahl (0 = offen)<input inputmode="numeric" value="${set.n}" oninput="set.n=num(this.value)"></label><label>Zeitlimit s (0 = ohne)<input inputmode="decimal" value="${set.par}" oninput="set.par=num(this.value)"></label></div>
 <label>Auslöseschwelle (höher = unempfindlicher): <b id="vThr">${Math.round(set.thr*100)}</b><input type="range" min="5" max="99" step="1" value="${Math.round(set.thr*100)}" oninput="set.thr=this.value/100;$('#vThr').textContent=this.value;keepSet()"></label>
 <label>Knallfilter: Mindeststärke 0–90 (höher = unempfindlicher)<input id="minK" type="number" inputmode="numeric" min="0" max="90" value="${set.min}" oninput="set.min=Math.min(90,Math.max(0,num(this.value)));$('#minR').value=set.min;keepSet()"></label><input id="minR" type="range" min="0" max="90" value="${set.min}" oninput="set.min=+this.value;$('#minK').value=this.value;keepSet()"><meter id="lvl" max="1" value="0"></meter>
-<div class="echo-row"><label for="echoLock">Echosperre in Millisekunden</label><button type="button" class="info-btn" onclick="echoInfo()" aria-label="Info zur Echosperre">i</button></div><input id="echoLock" inputmode="numeric" type="number" min="0" value="${set.lock}" oninput="set.lock=Math.max(0,num(this.value));keepSet()"><div id="skip"></div><div id="out"></div>`}
+<div class="echo-row"><label for="echoLock">Echosperre in Millisekunden</label><button type="button" class="info-btn" onclick="echoInfo()" aria-label="Info zur Echosperre">i</button></div><input id="echoLock" inputmode="numeric" type="number" min="0" value="${set.lock}" oninput="set.lock=Math.max(0,num(this.value));keepSet()"><div id="out"></div><details><summary>Notizen zum Timer</summary><textarea rows="5" placeholder="Keller: Schwelle 90, Filter 45&#10;Aussenschiessplatz: ...&#10;Trockentraining: ..." oninput="db.timerNotes=this.value;save()">${esc(db.timerNotes)}</textarea></details>`}
 function echoInfo(){if($('#echoInfoModal'))return;app.insertAdjacentHTML('beforeend',`<div class="modal-backdrop" id="echoInfoModal" role="dialog" aria-modal="true" aria-labelledby="echoInfoTitle" onclick="if(event.target===this)this.remove()"><div class="info-modal"><button class="modal-close" onclick="$('#echoInfoModal').remove()" aria-label="Schliessen">×</button><h3 id="echoInfoTitle">Was bedeutet Echosperre?</h3><p>Die Echosperre ist die Mindestzeit zwischen zwei erkannten Schüssen. Sie hilft, Nachhall oder mehrfach erkannte Impulse desselben Schusses auszublenden.</p><p><b>Höherer Wert:</b> Weniger Fehlauslösungen durch Echo. Sehr schnelle Folgeschüsse können aber übersehen werden.</p><p><b>Tieferer Wert:</b> Schnelle Folgeschüsse werden besser erkannt. Dafür können Echos eher als zusätzliche Treffer zählen.</p><button class="p" onclick="$('#echoInfoModal').remove()">Verstanden</button></div></div>`)}
 
 function stop(){ticks.forEach(clearTimeout);ticks=[];nodes.forEach(n=>{try{n.stop?.()}catch(e){}n.disconnect()});nodes=[];stream?.getTracks().forEach(t=>t.stop());stream=null;ac?.close();ac=null}
 function beep(at,f){const o=ac.createOscillator();o.type='square';o.frequency.value=f;o.connect(ac.destination);o.start(at);o.stop(at+.3);nodes.push(o)}
 
-async function go(){stop();shots=[];power=[];ignored=[];$('#out').innerHTML='';$('#skip').innerHTML='';$('#clock').textContent='0.00';
+async function go(){stop();shots=[];power=[];$('#out').innerHTML='';$('#clock').textContent='0.00';
 try{ac=new (window.AudioContext||window.webkitAudioContext)();await ac.resume();
 stream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:false,noiseSuppression:false,autoGainControl:false}})}
 catch(e){stop();$('#msg').textContent='Kein Mikrofonzugriff. Bitte in den Browser-Einstellungen erlauben.';return}
@@ -243,7 +243,7 @@ beep(t0,1800);if(set.par)beep(t0+set.par,900);
 $('#msg').textContent=delay?'Achtung ...':'Los!';
 ticks.push(setTimeout(()=>$('#msg').textContent='Los!',delay*1000+100))}
 
-function skipped(z,k){ignored.push(`${z.toFixed(2)} s (Stärke ${k})`);const e=$('#skip');if(e)e.innerHTML='<small>Ignoriert: '+ignored.slice(-6).join(', ')+'</small>'}
+function skipped(){} // Ignorierte Geräusche werden nicht angezeigt
 function hit(z,k){if(set.n&&shots.length>=set.n)return;shots.push(z);power.push(k);$('#clock').textContent=z.toFixed(2);
 $('#out').innerHTML='<table><tr><th>Schuss</th><th>Zeit</th><th>Split</th><th>Stärke</th></tr>'+shots.map((s,i)=>`<tr><td>${i+1}</td><td>${s.toFixed(2)}</td><td>${i?(s-shots[i-1]).toFixed(2):'–'}</td><td>${power[i]}</td></tr>`).join('')+
 `</table><p><b>Gesamtzeit: ${z.toFixed(2)} s</b>${set.par?(z<=set.par?' (im Zeitlimit)':' (über dem Zeitlimit)'):''}</p>`+(stage!==null?'<button class="p" onclick="take()">Zeit in den Test übernehmen</button>':'')}
