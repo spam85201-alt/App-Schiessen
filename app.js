@@ -199,27 +199,36 @@ async function backup(){const a=document.createElement('a');a.href=URL.createObj
 async function restore(el){try{const d=JSON.parse(await el.files[0].text());if(!d.tests||!d.log)throw 0;if(await ask('Aktuelle Daten ersetzen?')){await putFiles(d.files);delete d.files;db=d;upgrade();repair();migrate();save();history_()}}catch(e){alert('Keine gültige Sicherungsdatei')}}
 
 // ---------- Timer ----------
-let ac,stream,nodes=[],ticks=[],shots=[],stage=null,set={mode:'fixed',delay:3,thr:0.5,lock:120,n:0,par:0};
+let ac,stream,nodes=[],ticks=[],shots=[],stage=null,set={mode:'fixed',delay:3,thr:0.9,min:35,lock:120,n:0,par:0};
+Object.assign(set,db.timerSet||{});
+let power=[],ignored=[];
+function keepSet(){db.timerSet={mode:set.mode,delay:set.delay,thr:set.thr,min:set.min,lock:set.lock};save()}
+// Ein Knall bleibt länger laut als ein Klicken: nach dem Auslösen 40 ms lang die mittlere Lautstärke messen
+function detector(sr,onShot,onIgnore){let c=null,last=-9;return(x,t,z)=>{const a=Math.abs(x);
+if(!c){if(a<set.thr||t-last<=set.lock/1000)return;c={t,z,sum:0,n:0}}
+c.sum+=x*x;if(++c.n<sr*.04)return;const k=Math.round(Math.sqrt(c.sum/c.n)*100);
+if(k>=set.min){last=c.t;onShot(c.z,k)}else onIgnore(c.z,k);c=null}}
 function timer(i){nav(i==null?1:5,i==null?home:sheet);show('Timer','');stage=i??null;shots=[];
 if(stage!==null){const r=run.res[stage];set.n=run.ipsc?0:r.n;set.par=r.noTime?0:r.t}
 app.innerHTML=`<button onclick="${stage===null?'home()':'sheet()'}">‹ Zurück</button><div id="clock">0.00</div><div id="msg" style="text-align:center">Bereit${stage!==null&&run.people?': '+esc(run.people[run.cur].name):''}</div>
 <div class="row timer-actions"><button class="p timer-start" onclick="go()">Start</button><button class="timer-stop" onclick="stop();$('#msg').textContent='Gestoppt'">Stopp</button></div>
-<div class="row"><label>Startverzug<select onchange="set.mode=this.value">${[['off','Sofort'],['fixed','Fix'],['random','Zufällig']].map(([v,l])=>`<option value="${v}" ${set.mode==v?'selected':''}>${l}</option>`).join('')}</select></label><label>Startverzug in Sekunden<input inputmode="decimal" type="number" min="0" step="0.1" value="${set.delay}" oninput="set.delay=Math.max(0,num(this.value))"></label></div><small>Bei Zufällig wird eine zufällige Verzögerung zwischen 0 und dem eingestellten Wert verwendet.</small>
+<div class="row"><label>Startverzug<select onchange="set.mode=this.value;keepSet()">${[['off','Sofort'],['fixed','Fix'],['random','Zufällig']].map(([v,l])=>`<option value="${v}" ${set.mode==v?'selected':''}>${l}</option>`).join('')}</select></label><label>Startverzug in Sekunden<input inputmode="decimal" type="number" min="0" step="0.1" value="${set.delay}" oninput="set.delay=Math.max(0,num(this.value));keepSet()"></label></div><small>Bei Zufällig wird eine zufällige Verzögerung zwischen 0 und dem eingestellten Wert verwendet.</small>
 <div class="row"><label>Schusszahl (0 = offen)<input inputmode="numeric" value="${set.n}" oninput="set.n=num(this.value)"></label><label>Zeitlimit s (0 = ohne)<input inputmode="decimal" value="${set.par}" oninput="set.par=num(this.value)"></label></div>
-<label>Auslöseschwelle (höher = unempfindlicher)<input type="range" min="0.05" max="0.95" step="0.05" value="${set.thr}" oninput="set.thr=+this.value"></label><meter id="lvl" max="1" value="0"></meter>
-<div class="echo-row"><label for="echoLock">Echosperre in Millisekunden</label><button type="button" class="info-btn" onclick="echoInfo()" aria-label="Info zur Echosperre">i</button></div><input id="echoLock" inputmode="numeric" type="number" min="0" value="${set.lock}" oninput="set.lock=Math.max(0,num(this.value))"><div id="out"></div>`}
+<label>Auslöseschwelle (höher = unempfindlicher): <b id="vThr">${Math.round(set.thr*100)}</b><input type="range" min="5" max="99" step="1" value="${Math.round(set.thr*100)}" oninput="set.thr=this.value/100;$('#vThr').textContent=this.value;keepSet()"></label>
+<label>Knallfilter: Mindeststärke 0–90 (höher = unempfindlicher)<input id="minK" type="number" inputmode="numeric" min="0" max="90" value="${set.min}" oninput="set.min=Math.min(90,Math.max(0,num(this.value)));$('#minR').value=set.min;keepSet()"></label><input id="minR" type="range" min="0" max="90" value="${set.min}" oninput="set.min=+this.value;$('#minK').value=this.value;keepSet()"><meter id="lvl" max="1" value="0"></meter>
+<div class="echo-row"><label for="echoLock">Echosperre in Millisekunden</label><button type="button" class="info-btn" onclick="echoInfo()" aria-label="Info zur Echosperre">i</button></div><input id="echoLock" inputmode="numeric" type="number" min="0" value="${set.lock}" oninput="set.lock=Math.max(0,num(this.value));keepSet()"><div id="skip"></div><div id="out"></div>`}
 function echoInfo(){if($('#echoInfoModal'))return;app.insertAdjacentHTML('beforeend',`<div class="modal-backdrop" id="echoInfoModal" role="dialog" aria-modal="true" aria-labelledby="echoInfoTitle" onclick="if(event.target===this)this.remove()"><div class="info-modal"><button class="modal-close" onclick="$('#echoInfoModal').remove()" aria-label="Schliessen">×</button><h3 id="echoInfoTitle">Was bedeutet Echosperre?</h3><p>Die Echosperre ist die Mindestzeit zwischen zwei erkannten Schüssen. Sie hilft, Nachhall oder mehrfach erkannte Impulse desselben Schusses auszublenden.</p><p><b>Höherer Wert:</b> Weniger Fehlauslösungen durch Echo. Sehr schnelle Folgeschüsse können aber übersehen werden.</p><p><b>Tieferer Wert:</b> Schnelle Folgeschüsse werden besser erkannt. Dafür können Echos eher als zusätzliche Treffer zählen.</p><button class="p" onclick="$('#echoInfoModal').remove()">Verstanden</button></div></div>`)}
 
 function stop(){ticks.forEach(clearTimeout);ticks=[];nodes.forEach(n=>{try{n.stop?.()}catch(e){}n.disconnect()});nodes=[];stream?.getTracks().forEach(t=>t.stop());stream=null;ac?.close();ac=null}
 function beep(at,f){const o=ac.createOscillator();o.type='square';o.frequency.value=f;o.connect(ac.destination);o.start(at);o.stop(at+.3);nodes.push(o)}
 
-async function go(){stop();shots=[];$('#out').innerHTML='';$('#clock').textContent='0.00';
+async function go(){stop();shots=[];power=[];ignored=[];$('#out').innerHTML='';$('#skip').innerHTML='';$('#clock').textContent='0.00';
 try{ac=new (window.AudioContext||window.webkitAudioContext)();await ac.resume();
 stream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:false,noiseSuppression:false,autoGainControl:false}})}
 catch(e){stop();$('#msg').textContent='Kein Mikrofonzugriff. Bitte in den Browser-Einstellungen erlauben.';return}
 navigator.wakeLock?.request('screen').catch(()=>{});
 const delay=set.mode==='off'?0:set.mode==='random'?Math.random()*set.delay:set.delay;
-const t0=ac.currentTime+delay+0.1;let ref=null,last=-9;
+const t0=ac.currentTime+delay+0.1;let ref=null,feed=null;
 const src=ac.createMediaStreamSource(stream),p=ac.createScriptProcessor(1024,1,1);
 p.onaudioprocess=e=>{const d=e.inputBuffer.getChannelData(0),sr=ac.sampleRate,begin=e.playbackTime-d.length/sr;let peak=0;
 for(let i=0;i<d.length;i++){const a=Math.abs(d[i]),t=begin+i/sr;if(a>peak)peak=a;
@@ -227,15 +236,16 @@ if(t<t0)continue;
 // Startton im Mikrofon als Nullpunkt: gleicht die Verzögerung des Handys aus
 if(ref===null&&t<t0+.3){if(a>.08)ref=t;continue}
 const z=t-(ref??t0);
-if(z>.32&&a>=set.thr&&t-last>set.lock/1000){last=t;hit(z)}}
+if(z>.32)(feed??=detector(sr,hit,skipped))(d[i],t,z)}
 const m=$('#lvl');if(m)m.value=peak};
 src.connect(p);p.connect(ac.destination);nodes.push(src,p);
 beep(t0,1800);if(set.par)beep(t0+set.par,900);
 $('#msg').textContent=delay?'Achtung ...':'Los!';
 ticks.push(setTimeout(()=>$('#msg').textContent='Los!',delay*1000+100))}
 
-function hit(z){if(set.n&&shots.length>=set.n)return;shots.push(z);$('#clock').textContent=z.toFixed(2);
-$('#out').innerHTML='<table><tr><th>Schuss</th><th>Zeit</th><th>Split</th></tr>'+shots.map((s,i)=>`<tr><td>${i+1}</td><td>${s.toFixed(2)}</td><td>${i?(s-shots[i-1]).toFixed(2):'–'}</td></tr>`).join('')+
+function skipped(z,k){ignored.push(`${z.toFixed(2)} s (Stärke ${k})`);const e=$('#skip');if(e)e.innerHTML='<small>Ignoriert: '+ignored.slice(-6).join(', ')+'</small>'}
+function hit(z,k){if(set.n&&shots.length>=set.n)return;shots.push(z);power.push(k);$('#clock').textContent=z.toFixed(2);
+$('#out').innerHTML='<table><tr><th>Schuss</th><th>Zeit</th><th>Split</th><th>Stärke</th></tr>'+shots.map((s,i)=>`<tr><td>${i+1}</td><td>${s.toFixed(2)}</td><td>${i?(s-shots[i-1]).toFixed(2):'–'}</td><td>${power[i]}</td></tr>`).join('')+
 `</table><p><b>Gesamtzeit: ${z.toFixed(2)} s</b>${set.par?(z<=set.par?' (im Zeitlimit)':' (über dem Zeitlimit)'):''}</p>`+(stage!==null?'<button class="p" onclick="take()">Zeit in den Test übernehmen</button>':'')}
 function take(){const r=run.res[stage];r.shots=shots.slice();r.zeit=shots.at(-1).toFixed(2);save();sheet()}
 
